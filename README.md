@@ -23,7 +23,7 @@ Runs on AWS in the school's account. Code lives here; nothing secret is stored i
 ```
 Editor's browser ──► CloudFront ──► S3 site bucket (page files, private)
       │
-      ├── sign in ──► Cognito (4 users, 4 groups)
+      ├── sign in ──► Cognito ──► Google (school accounts; only people on the list)
       │
       └── load/save ──► API Gateway (checks the sign-in token) ──► Lambda ──► S3 data bucket
                                                                      (checks the group)   (versioned, private)
@@ -38,7 +38,11 @@ Editor's browser ──► CloudFront ──► S3 site bucket (page files, priv
 | `south-editors` | Calendars named "South…" | `name:south` |
 | `grammar-editors` | Calendars named "Grammar…" | `name:grammar` |
 
-Everyone signed in can view and print every calendar. The page greys out editing on
+**The list:** only people you add as Cognito users (with a group) can get in. They sign in
+with **Sign in with Google** using that same school email; a pre sign-up check turns away any
+other Google account, and the API refuses anyone whose listed user is missing or disabled.
+
+Everyone on the list can view and print every calendar. The page greys out editing on
 calendars you can't save, and the Lambda refuses the save anyway if someone tries.
 To add a campus later, add a group in `template.yaml` and a matching rule in `EDIT_RULES`.
 
@@ -47,7 +51,7 @@ To add a campus later, add a group in `template.yaml` and a matching rule in `ED
 - **API throttle:** 2 requests a second, bursts of 5. Extra requests get HTTP 429 and never reach Lambda.
 - **Lambda cap:** at most 2 copies run at once (`LambdaConcurrencyCap`), 5-second timeout.
 - **Budget alert:** email at 80% of $5/month, and when AWS forecasts going over.
-- **Sign-in required everywhere:** every API route needs a Cognito token; no self sign-up.
+- **Sign-in required everywhere:** every API route needs a Cognito token and a listed user; no self sign-up. Google sign-in is limited to the school's accounts (Internal OAuth app).
 - **Private buckets:** both refuse public access and any non-HTTPS request. Only CloudFront reads the page bucket; only the Lambda touches the data bucket.
 - **Least privilege:** the Lambda can only read/write the data bucket; the GitHub role can only upload page files, update the Lambda code and refresh CloudFront.
 - **Nothing lost by accident:** the data bucket and user pool are kept if the stack is deleted; every save keeps the previous version for a year.
@@ -63,7 +67,7 @@ Everything is named `prca-calendar-…` and tagged `Project=prca-calendar`
 | --- | --- |
 | CloudFormation stacks | `prca-calendar`, `prca-calendar-github-deploy` |
 | S3 buckets | `prca-calendar-site-<account id>`, `prca-calendar-data-<account id>` |
-| Lambda function / logs | `prca-calendar-api`, `/aws/lambda/prca-calendar-api` |
+| Lambda functions / logs | `prca-calendar-api`, `prca-calendar-presignup` (and `/aws/lambda/…` for each) |
 | HTTP API | `prca-calendar-http-api` |
 | Cognito | user pool `prca-calendar-users`, app client `prca-calendar-web`, sign-in domain `prca-calendar` |
 | CloudFront | comment `prca-calendar`, origin access control `prca-calendar-site-oac` |
@@ -80,22 +84,33 @@ Everything runs in the **work** AWS account, region **us-west-2**.
 
 ### 1. Your AWS sign-in (once)
 1. Root user: turn on MFA; make sure it has no access keys. Don't use it after this.
-2. IAM Identity Center → Enable. Create your user, a permission set `PRCA-Admins` with
-   `AdministratorAccess`, and assign both to the account. Add MFA when you first sign in.
-3. Install [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html),
+2. IAM → Users: an admin user for yourself (here `tony`) with MFA, in a group with
+   `AdministratorAccess`. Use it, not root, for everything.
+3. Install [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html) (2.32+),
    [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-   and Node.js 22, then:
+   and Node.js, then (Windows: `winget install Amazon.AWSCLI Amazon.SAM-CLI OpenJS.NodeJS.LTS`):
    ```bash
-   aws configure sso                          # profile name: prca, region: us-west-2
-   aws sso login --profile prca
-   aws sts get-caller-identity --profile prca  # check you're in the work account
+   aws login --profile prca                    # browser sign-in as tony; region us-west-2
+   aws sts get-caller-identity --profile prca  # Arn should end in :user/tony
    ```
 
-### 2. Create everything
+### 2. Make the Google sign-in client (once)
+In the school's Google Cloud console (signed in as a Workspace admin):
+1. Create or pick a project, e.g. `prca-calendar`.
+2. **Google Auth Platform → Branding**: app name "PRCA Calendar", support email; **Audience: Internal**
+   (only @prcak12.org accounts can use it).
+3. **Clients → Create client → Web application**, name "PRCA Calendar":
+   - Authorized JavaScript origins: `https://<CognitoDomainPrefix>.auth.us-west-2.amazoncognito.com`
+   - Authorized redirect URIs: `https://<CognitoDomainPrefix>.auth.us-west-2.amazoncognito.com/oauth2/idpresponse`
+4. Copy the **Client ID** and **Client secret** for the next step. The secret stays out of Git
+   (`samconfig.toml` is ignored).
+
+### 3. Create everything
 ```bash
 sam build
 sam deploy --guided --profile prca
 #  Stack Name: prca-calendar          AWS Region: us-west-2
+#  Parameter GoogleClientId / GoogleClientSecret: from step 2
 #  Parameter AlertEmail: you@prcak12.org
 #  Confirm changes before deploy: Y   Allow SAM CLI IAM role creation: Y
 #  Save arguments to configuration file: Y   (next time just: sam deploy --profile prca)
@@ -110,24 +125,26 @@ throttle still protects you. You can ask AWS Support to raise the account limit 
 
 Confirm the budget email AWS sends you.
 
-### 3. Load the calendars
+### 4. Load the calendars
 ```bash
 aws s3 cp data-seed/ s3://<DataBucketName>/ --recursive --profile prca
 ```
 
-### 4. Add the four people
-Repeat for each person, with their group (`admins`, `master-editors`, `south-editors`, `grammar-editors`):
+### 5. Add the people
+Repeat for each person, with their group (`admins`, `master-editors`, `south-editors`, `grammar-editors`).
+`--message-action SUPPRESS` skips the temporary-password email, since they sign in with Google:
 ```bash
 POOL=<UserPoolId>
 EMAIL=someone@prcak12.org
 aws cognito-idp admin-create-user --user-pool-id $POOL --username $EMAIL \
-  --user-attributes Name=email,Value=$EMAIL Name=email_verified,Value=true --profile prca
+  --user-attributes Name=email,Value=$EMAIL Name=email_verified,Value=true \
+  --message-action SUPPRESS --profile prca
 aws cognito-idp admin-add-user-to-group --user-pool-id $POOL --username $EMAIL \
   --group-name south-editors --profile prca
 ```
-They get an email with a temporary password and choose their own when they first sign in.
+They open the site and click **Sign in with Google**.
 
-### 5. Let GitHub deploy
+### 6. Let GitHub deploy
 ```bash
 aws cloudformation deploy --template-file bootstrap/github-oidc.yaml \
   --stack-name prca-calendar-github-deploy --capabilities CAPABILITY_NAMED_IAM --profile prca
@@ -150,7 +167,7 @@ CloudFront. Open `SiteUrl` and sign in.
 | Change the page or API | Commit and push to `main`; the workflow deploys in about a minute |
 | Change AWS resources | Edit `template.yaml`, then `sam build && sam deploy --profile prca` and read the change set |
 | Undo a bad save | S3 → data bucket → the calendar's file → **Versions** → restore the earlier one |
-| Remove someone | `aws cognito-idp admin-disable-user --user-pool-id $POOL --username $EMAIL --profile prca` |
+| Remove someone | `aws cognito-idp admin-disable-user --user-pool-id $POOL --username $EMAIL --profile prca` (their Google sign-in stops working within a minute) |
 | See API errors | CloudWatch → Log groups → `/aws/lambda/prca-calendar-api` |
 | Remove everything | `sam delete --stack-name prca-calendar --profile prca` (the data bucket and user pool stay; delete them by hand if you really mean it) |
 
