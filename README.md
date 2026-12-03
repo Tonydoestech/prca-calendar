@@ -54,6 +54,26 @@ To add a campus later, add a group in `template.yaml` and a matching rule in `ED
 
 Expected cost: about $0–1 a month.
 
+## Names and tags
+
+Everything is named `prca-calendar-…` and tagged `Project=prca-calendar`
+(plus `Environment`, `Owner`, `ManagedBy`), so it's easy to find and cost:
+
+| Resource | Name |
+| --- | --- |
+| CloudFormation stacks | `prca-calendar`, `prca-calendar-github-deploy` |
+| S3 buckets | `prca-calendar-site-<account id>`, `prca-calendar-data-<account id>` |
+| Lambda function / logs | `prca-calendar-api`, `/aws/lambda/prca-calendar-api` |
+| HTTP API | `prca-calendar-http-api` |
+| Cognito | user pool `prca-calendar-users`, app client `prca-calendar-web`, sign-in domain `prca-calendar` |
+| CloudFront | comment `prca-calendar`, origin access control `prca-calendar-site-oac` |
+| IAM roles | `prca-calendar-CalendarApiFunctionRole-…`, `prca-calendar-github-deploy` |
+| Budget | `prca-calendar-monthly` |
+| Resource group | `prca-calendar` |
+
+To see everything in one place: **Resource Groups & Tag Editor → Saved resource groups → prca-calendar**.
+To see its cost: **Billing → Cost allocation tags → activate `Project`**, then filter Cost Explorer by `Project = prca-calendar` (tags show up in billing about a day after activation).
+
 ## Deploy (first time)
 
 Everything runs in the **work** AWS account, region **us-west-2**.
@@ -110,8 +130,8 @@ They get an email with a temporary password and choose their own when they first
 ### 5. Let GitHub deploy
 ```bash
 aws cloudformation deploy --template-file bootstrap/github-oidc.yaml \
-  --stack-name prca-github-deploy --capabilities CAPABILITY_NAMED_IAM --profile prca
-aws cloudformation describe-stacks --stack-name prca-github-deploy \
+  --stack-name prca-calendar-github-deploy --capabilities CAPABILITY_NAMED_IAM --profile prca
+aws cloudformation describe-stacks --stack-name prca-calendar-github-deploy \
   --query "Stacks[0].Outputs[0].OutputValue" --output text --profile prca
 ```
 Copy the role ARN it prints into this repo: **Settings → Secrets and variables → Actions →

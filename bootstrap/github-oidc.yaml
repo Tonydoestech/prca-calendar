@@ -37,6 +37,15 @@ Resources:
       Url: https://token.actions.githubusercontent.com
       ClientIdList: [sts.amazonaws.com]
       ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # The role a workflow run becomes. The trust policy is the lock: only this repo,
   # only this branch. The permissions are the fence: site files, the API code,
@@ -44,7 +53,16 @@ Resources:
   DeployRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: github-deploy-prca-calendar
+      RoleName: prca-calendar-github-deploy
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
       MaxSessionDuration: 3600
       AssumeRolePolicyDocument:
         Version: "2012-10-17"
@@ -61,7 +79,7 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
                 token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/${Branch}"
       Policies:
-        - PolicyName: deploy-prca-calendar
+        - PolicyName: prca-calendar-deploy
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
