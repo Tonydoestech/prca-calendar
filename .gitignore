@@ -1,0 +1,5 @@
+site/config.js
+api/node_modules/
+function.zip
+.aws-sam/
+samconfig.toml

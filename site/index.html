@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PRCA Calendar Builder</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Tinos:wght@400;700&display=swap">
+<style>
+/* PRCA brand: navy #16274A, gold #CA9117, white. Layout: white workspace. Printable letter-landscape sheet on the left, tabbed editor on the right; stacks on narrow screens. Printing shows only the sheet. Deliberately light-only, as requested. */
+:root{
+  --bg:#ffffff; --panel:#ffffff; --panel-2:#f5f6f9; --line:#dcdfe6; --line-2:#eef0f4; --fg:#16274A; --muted:#5b6577;
+  --accent:#16274A; --accent-fg:#ffffff; --accent-soft:#e8ebf2; --gold:#CA9117; --gold-soft:#fbf4e3; --gold-line:#e7c977; --danger:#b3261e; --ok:#1f7a45; --warn:#8a5a00; --focus:#CA9117;
+  --master:#8a6206; --master-soft:#fbf4e3;
+  --paper:#ffffff; --ink:#16274A; --ink-2:#16274A; --grid:#16274A;
+  --f-head:"Arimo",Arial,"Helvetica Neue",sans-serif;
+  --f-serif:"Tinos","Times New Roman",Times,serif;
+  --f-ui:Georgia,"Times New Roman",serif;
+  --f-brand:Georgia,"Times New Roman",serif;
+  color-scheme:light;
+}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-ui);font-size:14px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+[hidden]{display:none!important}
+
+.topbar{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;background:var(--panel);border-bottom:3px solid var(--gold);
+  padding-block:10px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--panel)}
+.picker{display:flex;align-items:center;gap:10px;min-width:0;margin-right:auto;flex-wrap:wrap}
+.picker select{font-family:var(--f-brand);font-weight:700;color:var(--accent);font-size:15px;border:1px solid var(--line);border-radius:8px;padding:7px 10px;background:var(--panel);max-width:min(420px,100%)}
+.pill{font-size:11px;font-weight:600;border-radius:999px;padding:2px 8px;white-space:nowrap}
+.pill.master{background:var(--master-soft);color:var(--master)}
+.pill.campus{background:var(--accent-soft);color:var(--accent)}
+.sub{color:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.status{font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.status i{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.status[data-s="saved"] i{background:var(--ok)}.status[data-s="dirty"] i{background:var(--gold)}.status[data-s="error"] i{background:var(--danger)}
+.btn{border:1px solid var(--line);background:var(--panel);border-radius:7px;padding:7px 12px;cursor:pointer;font-weight:500;white-space:nowrap}
+.btn:hover{background:var(--panel-2)}
+.btn.primary{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
+.btn.primary:disabled{opacity:.4;cursor:default}
+.btn.ghost{border-color:transparent;background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg);background:var(--panel-2)}
+.btn.danger{color:var(--danger)}
+.btn.sm{padding:4px 9px;font-size:12.5px}
+.btn.pill-del{background:var(--danger);border-color:var(--danger);color:#fff;border-radius:999px;padding:4px 12px;font-weight:700}
+.btn.pill-del:hover{background:#951f19}
+
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding-block:18px 40px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+@media (min-width:1300px){.wrap{grid-template-columns:minmax(0,1fr) 470px;align-items:start}
+  .rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 70px);max-height:calc(100vh - 88px);overflow:auto}}
+.stage{min-width:0}
+.sheet-frame{width:100%;overflow:hidden;border:1px solid var(--line);border-radius:4px;box-shadow:0 6px 24px rgba(0,20,50,.07)}
+.hint{color:var(--muted);font-size:12.5px;margin:8px 2px 0}
+.warnlist{margin:0 0 10px;padding:10px 12px 10px 46px;border:1.5px solid var(--gold);background:var(--gold-soft);border-radius:10px;font-size:13.5px;position:relative}
+.warnlist::before{content:"!";position:absolute;left:12px;top:10px;width:24px;height:24px;border-radius:50%;background:var(--gold);color:#fff;font-weight:900;display:flex;align-items:center;justify-content:center;font-size:15px}
+.warnlist b{color:var(--accent);font-size:14px}
+.warnlist ul{margin:4px 0 0;padding-left:0;list-style:none;display:flex;flex-direction:column;gap:4px}
+.warnlist li{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.warnlist li button{border:1px solid var(--gold);background:#fff;color:var(--accent);border-radius:6px;padding:2px 8px;font-size:12px;font-weight:700;cursor:pointer}
+.hint{margin:0 2px 8px}
+.okline{margin:0 0 10px;font-size:13px;color:var(--ok);display:flex;align-items:center;gap:6px}
+.okline::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ok)}
+
+/* ---------- printable sheet ---------- */
+.sheet{width:1056px;height:816px;background:var(--paper);color:var(--ink-2);padding:26px 30px 18px;
+  display:grid;grid-template-rows:88px 1fr 12px;transform-origin:0 0;font-family:var(--f-serif)}
+.sh-head{display:grid;grid-template-columns:230px 1fr 250px;gap:12px;align-items:start}
+.legend{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink)}
+.legend div{display:flex;align-items:center;gap:8px}
+.legend s{width:34px;height:15px;display:inline-block;text-decoration:none;border:1px solid var(--ink)}
+.legend em{font-size:10px;color:#4a5670;margin-top:3px}
+.sh-title{text-align:center;color:var(--ink);font-family:var(--f-head);padding-top:4px}
+.sh-title h1{margin:0;font-size:23px;font-weight:700;line-height:1.15;text-wrap:balance}
+.sh-title h2{margin:8px 0 0;font-size:17px;font-weight:700}
+.summary{border:2px solid var(--ink);padding:5px 8px;font-size:11.5px;line-height:1.35;color:var(--ink)}
+.sh-body{display:grid;grid-template-columns:172px 1fr 1fr 172px;column-gap:20px;row-gap:6px;min-height:0}
+.mini{align-self:start}
+.mini .bar{background:var(--ink);color:#fff;font-family:var(--f-head);font-weight:700;font-size:13.5px;text-align:center;height:20px;line-height:20px}
+.mini table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
+.mini th,.mini td{border:1px solid var(--grid);font-family:var(--f-serif);text-align:center;height:15.5px;padding:0;font-size:10.5px;color:var(--ink-2)}
+.mini th{font-size:9.5px;font-weight:700;color:var(--ink);background:var(--gold)}
+.mini td[data-date]{cursor:pointer}
+.mini td[data-date]:hover,.mini td.sel{outline:2.5px solid var(--gold);outline-offset:-2px}
+.ev{min-width:0;overflow:hidden;color:var(--ink-2);--fs:11.5px;font-size:var(--fs);line-height:1.3;cursor:pointer;border-radius:3px}
+.ev:hover{background:#fbf7ec}
+.ev.active{background:#f8efd9}
+.ev h3{margin:0 0 3px;font-family:var(--f-head);font-weight:700;color:var(--ink);font-size:calc(var(--fs) + 1.5px)}
+.ev .row{display:grid;grid-template-columns:44px 1fr;column-gap:4px}
+.ev .row .dt{font-variant-numeric:tabular-nums}
+.sh-foot{font-size:9.5px;text-align:right}
+
+/* ---------- editor ---------- */
+.rail{display:flex;flex-direction:column;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.tabbar{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:6px;position:sticky;top:0;background:var(--panel);z-index:2;border-bottom:1px solid var(--line);border-radius:11px 11px 0 0}
+.tabbar button{border:0;background:transparent;padding:9px 4px;font-weight:700;cursor:pointer;color:var(--muted);border-radius:7px;font-size:14px;line-height:1.2}
+.tabbar button:hover{color:var(--accent);background:#f6f7f9}
+.tabbar button[aria-selected="true"]{background:#eceef2;color:var(--accent)}
+.pane{padding:14px;display:flex;flex-direction:column;gap:16px}
+.sec{display:flex;flex-direction:column;gap:10px}
+.sec+.sec{padding-top:14px;border-top:1px solid var(--line-2)}
+.sec h4{margin:0;font-family:var(--f-ui);font-size:14px;font-weight:700;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.sec h4 small{font-family:var(--f-ui);font-weight:500;color:var(--muted);font-size:12px}
+.note{font-size:12.5px;color:var(--muted);line-height:1.45;margin:0}
+.note.inherit{background:var(--gold-soft);color:#6b4c05;border-radius:6px;padding:7px 9px}
+.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fields .full{grid-column:1/-1}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);font-weight:500;min-width:0}
+label.f small{font-weight:400;color:var(--master)}
+input[type=text],input[type=date],input[type=month],input[type=number],select{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 8px;min-width:0;width:100%;color:var(--fg)}
+input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-radius:6px;padding:2px;background:var(--panel);cursor:pointer}
+.colorrow{display:grid;grid-template-columns:auto minmax(0,1fr) 150px auto;gap:10px;align-items:center}
+.swatchcell{width:30px;height:18px;border:1px solid var(--ink);font:11px var(--f-serif);display:flex;align-items:center;justify-content:center}
+.brandpicks{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;color:var(--muted)}
+.brandpicks button{width:22px;height:22px;border-radius:50%;border:1px solid var(--line);cursor:pointer}
+.colorrow .lt{width:28px;height:18px;border-radius:3px;border:1px solid var(--line)}
+.months{display:flex;flex-wrap:wrap;gap:4px}
+.months button{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 10px;font-size:12px;cursor:pointer}
+.months button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.mhead{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mhead b{font-family:var(--f-ui);font-size:15px}
+.mhead span{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.erow{border:1px solid var(--line);border-radius:8px;padding:9px;display:grid;gap:7px;background:var(--panel)}
+.erow{border-left-width:5px}
+.sec>.erow:nth-child(even){background:#eef1f7}
+.sec>.mrow:nth-child(even){background:#f7ecd2}
+.erow.flash,.erow.on{border-color:var(--gold);box-shadow:0 0 0 2px rgba(202,145,23,.28)}
+.mrow.on{border-color:var(--gold);border-style:solid;box-shadow:0 0 0 2px rgba(202,145,23,.28)}
+.mini td.hl{outline:3px solid #e0a106;outline-offset:-2px;font-weight:700;box-shadow:inset 0 0 0 4px rgba(255,214,102,.55)}
+.ev .row.hl{background:#fbe7b0;box-shadow:0 0 0 2px #fbe7b0;border-radius:2px}
+.ev .row[data-eid]:hover{text-decoration:underline;text-decoration-color:#9fb3cc}
+.erow .r1{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.erow .r1 .lbl{grid-column:1/-1;font-weight:500}
+.erow .r2{display:grid;grid-template-columns:14px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
+.erow .r3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end}
+.erow .r4{display:flex;gap:6px;align-items:center;justify-content:space-between}
+.erow .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
+.chip{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);flex:none;display:inline-block}
+.mrow{border:1px dashed var(--gold-line);background:#fffdf7;border-radius:8px;padding:8px 9px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:13px}
+.mrow .dt{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;min-width:56px}
+.mrow.off{opacity:.5}.mrow.off .t{text-decoration:line-through}
+.mrow .t{min-width:0}
+.mrow .t small{display:block;color:var(--master);font-size:11px}
+.empty{color:var(--muted);font-size:13px;padding:4px 0}
+.grouphead{margin:12px 0 0;font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fdecea;border:1px solid #f2b8b3;border-radius:6px;padding:8px 10px;font-size:13px}
+.confirm div{display:flex;gap:6px}
+.btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
+.preview-box{border:2px solid var(--fg);padding:8px 10px;font-size:13px;line-height:1.45;border-radius:2px;font-family:var(--f-serif)}
+.preview-box .auto{color:var(--muted)}
+.cal-list{display:flex;flex-direction:column;gap:8px}
+.yr{font-size:11.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin-top:4px}
+.calrow{border:1px solid var(--line);border-radius:8px;padding:9px 10px;display:flex;flex-direction:column;gap:6px}
+.calrow.current{border-color:var(--accent);box-shadow:inset 4px 0 0 var(--gold)}
+.calrow .top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.calrow .top b{font-family:var(--f-ui)}
+.calrow .acts{display:flex;gap:6px;flex-wrap:wrap}
+.box{border:1px solid var(--line);border-radius:8px;padding:10px;display:flex;flex-direction:column;gap:10px;background:var(--panel-2)}
+.plist{max-height:260px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:12.5px}
+.plist div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;padding:5px 8px;border-bottom:1px solid var(--line-2)}
+.plist div:last-child{border-bottom:0}
+.plist span{color:var(--muted);font-size:11.5px}
+.plist b{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (max-width:560px){.fields{grid-template-columns:1fr}.erow .r2{grid-template-columns:14px 1fr 1fr}.erow .r2 select[data-k=term]{grid-column:2/-1}}
+.toast{position:fixed;left:50%;bottom:calc(18px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--fg);color:#fff;padding:9px 14px;border-radius:8px;font-size:13px;z-index:50;max-width:calc(100vw - 32px);display:flex;gap:12px;align-items:center}
+.toast button{background:var(--gold);color:var(--accent);border:0;border-radius:6px;padding:4px 10px;font-weight:800;cursor:pointer}
+.discard-wrap{position:relative}
+.discard-pop{position:absolute;right:0;top:calc(100% + 8px);width:290px;background:#fff;border:1.5px solid var(--gold);border-radius:10px;padding:12px;box-shadow:0 10px 30px rgba(22,39,74,.18);font-size:13px;z-index:30;display:flex;flex-direction:column;gap:10px}
+.discard-pop div{display:flex;gap:8px}
+#export-stage{position:fixed;left:-20000px;top:0}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
+.who{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted)}
+#gate{position:fixed;inset:0;z-index:100;background:#fff;display:flex;align-items:center;justify-content:center;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#gate .card{width:min(420px,100%);border:1px solid var(--line);border-top:6px solid var(--gold);border-radius:12px;padding:28px;display:flex;flex-direction:column;gap:14px;text-align:center}
+#gate h1{margin:0;color:var(--accent);font-size:24px}
+#gate p{margin:0;color:var(--muted);line-height:1.5}
+#gate .btn{justify-content:center;font-size:15px;padding:10px 14px}
+.viewonly-bar{background:#f2f3f6;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted);margin:10px 14px 0}
+body.viewonly #pane-events,body.viewonly #pane-title,body.viewonly #pane-setup{pointer-events:none;opacity:.55}
+body.viewonly #sheet-host td[data-date]{cursor:default}
+@page{size:letter landscape;margin:0}
+@media print{
+  body::before,.topbar,.rail,.hint,#warnings,.toast,#gate{display:none!important}
+  .wrap{display:block;padding:0}
+  .sheet-frame{box-shadow:none;border:0;height:8.45in!important;overflow:visible}
+  .sheet{transform:none!important;height:8.45in}
+  .mini td.sel,.mini td.hl{outline:none;font-weight:inherit;color:inherit}.ev.active{background:none}.ev .row.hl{background:none;box-shadow:none}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+</style>
+<script src="config.js"></script>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="picker">
+    <select id="cal-pick" aria-label="Open calendar"></select>
+    <span class="pill" id="kind-pill"></span>
+    <span class="sub" id="tb-year"></span>
+  </div>
+  <div class="status" id="status" data-s="saved"><i></i><span id="status-text">Loading…</span></div>
+  <span class="discard-wrap"><button class="btn ghost" id="btn-discard" type="button" hidden>Discard changes</button>
+    <div class="discard-pop" id="discard-pop" hidden role="alertdialog"><b>Are you sure you want to discard all unsaved changes?</b>
+      <div><button class="btn sm danger-solid" id="discard-yes" type="button">Yes, discard</button><button class="btn sm" id="discard-no" type="button">No</button></div></div></span>
+  <button class="btn primary" id="btn-save" disabled>Save</button>
+  <button class="btn" id="btn-print" type="button">Print</button>
+  <button class="btn" id="btn-pdf">Download PDF</button>
+  <span class="who"><span id="who-email"></span><button class="btn ghost sm" id="btn-signout" type="button">Sign out</button></span>
+</header>
+
+<main class="wrap">
+  <section class="stage">
+    <div id="warnings"></div>
+    <p class="hint">Click a day to add an event. Click an event to see its days.</p>
+    <div class="sheet-frame" id="frame"><div id="sheet-host"></div></div>
+
+  </section>
+
+  <aside class="rail">
+    <div class="viewonly-bar" id="viewonly-bar" hidden></div>
+    <div class="tabbar" role="tablist">
+      <button role="tab" id="tab-events" aria-selected="true">Events</button>
+      <button role="tab" id="tab-title" aria-selected="false">Title &amp; labels</button>
+      <button role="tab" id="tab-setup" aria-selected="false">Setup</button>
+      <button role="tab" id="tab-cals" aria-selected="false">Calendars</button>
+    </div>
+
+    <div class="pane" id="pane-events">
+      <div class="sec">
+        <div class="months" id="month-tabs" role="toolbar" aria-label="Choose month"></div>
+        <div id="month-editor"></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-title" hidden>
+      <div class="sec">
+        <h4>Calendar heading</h4>
+        <label class="f">Title<input type="text" id="s-title"></label>
+      </div>
+      <div class="sec">
+        <h4>Legend</h4>
+        <div id="legend-inherit" hidden></div>
+        <div class="fields" id="legend-fields">
+          <label class="f">No school<input type="text" id="l-noschool"></label>
+          <label class="f">Half day<input type="text" id="l-half"></label>
+          <label class="f">Adjusted schedule<input type="text" id="l-adjusted"></label>
+        </div>
+      </div>
+      <div class="sec">
+        <h4>Top-right box</h4>
+        <label class="f">First line<input type="text" id="s-intro"></label>
+        <div class="preview-box" id="box-preview"></div>
+      </div>
+      <div class="sec">
+        <h4>Footer</h4>
+        <label class="f">Bottom-right text<input type="text" id="s-foot" placeholder="e.g. 12/01/2027 jk"></label>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-setup" hidden>
+      <div class="sec">
+        <h4>School year <small id="setup-year"></small></h4>
+        <p id="year-inherit" hidden></p>
+        <div class="fields">
+          <label class="f" id="w-start">First month shown<input type="month" id="s-start"></label>
+          <label class="f" id="w-count">Months shown<select id="s-count"><option value="10">10 (Aug–May)</option><option value="12">12</option><option value="8">8</option></select></label>
+          <label class="f">First day of school<input type="date" id="s-first"></label>
+          <label class="f">Last day of school<input type="date" id="s-last"></label>
+          <label class="f full">Day counts on the page use<select id="s-div"></select></label>
+        </div>
+      </div>
+      <div class="sec" id="colors-sec">
+        <h4>Colors</h4>
+        <div id="color-inherit" hidden></div>
+        <div class="sec" id="color-ed"></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pane-cals" hidden>
+      <div class="sec">
+        <h4>Saved calendars</h4>
+        <div class="cal-list" id="cal-list"></div>
+        <div id="cal-action"></div>
+      </div>
+      <div class="sec">
+        <h4>New calendar</h4>
+        <div class="fields">
+          <label class="f full">Name<input type="text" id="n-name" placeholder="e.g. Lower Campus"></label>
+          <label class="f">Type<select id="n-kind"><option value="campus">Campus (uses a master)</option><option value="master">Master (blank)</option></select></label>
+          <label class="f" id="n-year-w">School year starting<select id="n-year"></select></label>
+          <label class="f full" id="n-master-w">Master calendar<select id="n-master"></select></label>
+        </div>
+        <div><button class="btn primary sm" id="btn-new" type="button">Create calendar</button></div>
+      </div>
+      <div class="sec">
+        <h4>Import a calendar PDF</h4>
+        <div style="display:flex;flex-wrap:wrap;gap:8px">
+          <label class="btn primary sm" for="imp">Choose PDF…</label>
+          <input type="file" id="imp" accept=".pdf,application/pdf,.json,application/json" hidden>
+        </div>
+        <p class="note">Works with PDFs downloaded from this page.</p>
+      </div>
+    </div>
+  </aside>
+</main>
+<div id="export-stage" aria-hidden="true"></div>
+<div id="gate" hidden><div class="card"><h1>PRCA Calendar</h1><p id="gate-msg">Sign in with your PRCA calendar account.</p>
+  <button class="btn primary" id="btn-signin" type="button">Sign in</button></div></div>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script>
+(function(){
+"use strict";
+/* ================= helpers ================= */
+const MONTHS=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const WD=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const DOW=["S","M","T","W","T","F","S"];
+const ORDN=["1st","2nd","3rd","4th"];
+const D=s=>{const [y,m,d]=s.split("-").map(Number);return new Date(Date.UTC(y,m-1,d));};
+const iso=d=>d.toISOString().slice(0,10);
+const add=(d,n)=>new Date(d.getTime()+n*864e5);
+const daysBetween=(a,b)=>Math.round((b-a)/864e5);
+const validISO=s=>typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!isNaN(D(s));
+const usDate=s=>validISO(s)?`${+s.slice(5,7)}/${+s.slice(8,10)}/${s.slice(0,4)}`:"";
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clone=o=>JSON.parse(JSON.stringify(o));
+const TYPES={note:"Event",noschool:"No school",half:"Half day",adjusted:"Adjusted schedule"};
+const WHO={all:"Everyone",HS:"HS only",MS:"MS only"};
+const TERMS={"":"Not a term end",quarter:"Ends a quarter",semester:"Ends a semester"};
+const KINDS=["noschool","half","adjusted"];
+const SETTINGS_KEYS=["title","startMonth","monthCount","firstDay","lastDay","countDivision","summaryIntro","footer","legendNote","legend"];
+const OVERRIDABLE=["title","firstDay","lastDay","countDivision","summaryIntro","footer"];
+const DEFAULT_LEGEND={noschool:{label:"No School",color:"#16274A",pattern:"solid"},half:{label:"Half Day",color:"#CA9117",pattern:"vlines"},adjusted:{label:"Adjusted Schedule",color:"#CA9117",pattern:"hlines"}};
+const PATTERNS={solid:"Solid fill",vlines:"Vertical lines",hlines:"Horizontal lines"};
+const OLD_PASTELS=["#f3b3b9","#fde08b","#bcddf0"];
+function normLegend(src,full){ // full=true fills every key; old pastel colors from the first mock become the PRCA defaults
+  const out={};KINDS.forEach(k=>{const x=(src||{})[k];if(!x&&!full)return;
+    let v={...(full?DEFAULT_LEGEND[k]:{}),...(x||{})};
+    if(x&&OLD_PASTELS.includes(String(x.color||"").toLowerCase())&&!x.pattern)v={...DEFAULT_LEGEND[k],label:x.label||DEFAULT_LEGEND[k].label};
+    if(!PATTERNS[v.pattern])v.pattern=full?DEFAULT_LEGEND[k].pattern:v.pattern;
+    out[k]=v;});return out;}
+const BRAND=[["#16274A","PRCA navy"],["#CA9117","PRCA gold"]];
+const lum=h=>{const n=parseInt(h.slice(1),16),f=c=>{c/=255;return c<=.03928?c/12.92:Math.pow((c+.055)/1.055,2.4);};return .2126*f(n>>16)+.7152*f(n>>8&255)+.0722*f(n&255);};
+function fillCSS(L,partial){ // background (+ text color) for a legend style
+  const c=partial?lighten(L.color,.55):L.color,p=PATTERNS[L.pattern]?L.pattern:"solid";
+  if(p==="vlines"||p==="hlines"){const r=p==="vlines"?`<rect x='0' y='0' width='2' height='4' fill='${c}'/>`:`<rect x='0' y='0' width='4' height='2' fill='${c}'/>`;
+    const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='4' height='4'><rect width='4' height='4' fill='#fff'/>${r}</svg>`;
+    return `background-color:#fff;background-image:url('data:image/svg+xml,${encodeURIComponent(svg).replace(/'/g,"%27")}');background-size:4px 4px;background-repeat:repeat`;}
+  return `background:${c};color:${lum(c)<.18?"#fff":"inherit"}`;
+}
+const lighten=(hex,a)=>{const n=parseInt(hex.slice(1),16);const f=c=>Math.round(c+(255-c)*a);return"#"+[n>>16,n>>8&255,n&255].map(c=>f(c).toString(16).padStart(2,"0")).join("");};
+
+/* ---- yearly date rules ---- */
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451),mo=Math.floor((h+l-7*m+114)/31),da=((h+l-7*m+114)%31)+1;return new Date(Date.UTC(y,mo-1,da));}
+function nthWeekday(y,m,wd,n){const f=new Date(Date.UTC(y,m,1)).getUTCDay();return new Date(Date.UTC(y,m,1+(wd-f+7)%7+7*(n-1)));}
+function lastWeekday(y,m,wd){const L=new Date(Date.UTC(y,m+1,0));return add(L,-((L.getUTCDay()-wd+7)%7));}
+const thanksgiving=y=>nthWeekday(y,10,4,4);
+function ruleInfo(start){ // facts about a date used to describe/compute rules
+  const d=D(start),y=d.getUTCFullYear(),m=d.getUTCMonth(),day=d.getUTCDate(),wd=d.getUTCDay(),dim=new Date(Date.UTC(y,m+1,0)).getUTCDate();
+  return {d,y,m,day,wd,n:Math.ceil(day/7),isLast:day+7>dim,eOff:daysBetween(easter(y),d),tOff:daysBetween(thanksgiving(y),d)};
+}
+const offTxt=(o,name)=>o===0?name:`${Math.abs(o)} day${Math.abs(o)===1?"":"s"} ${o<0?"before":"after"} ${name}`;
+function ruleOptions(start){
+  if(!validISO(start))return [["weeks52","Same weekday next year"]];
+  const r=ruleInfo(start),o=[["weeks52","Same weekday, 52 weeks later"]];
+  if(r.n<=4)o.push(["nth",`${ORDN[r.n-1]} ${WD[r.wd]} of ${MONTHS[r.m]}`]);
+  if(r.isLast)o.push(["last",`Last ${WD[r.wd]} of ${MONTHS[r.m]}`]);
+  if(Math.abs(r.eOff)<=14)o.push(["easter",offTxt(r.eOff,"Easter")]);
+  if(Math.abs(r.tOff)<=7)o.push(["thanksgiving",offTxt(r.tOff,"Thanksgiving")]);
+  o.push(["date",`Same date (${MONTHS[r.m].slice(0,3)} ${r.day})`]);
+  return o;
+}
+function guessRule(e){
+  if(!validISO(e.start))return"weeks52";const r=ruleInfo(e.start),t=(e.label||"").toLowerCase();
+  if(/labor day|mlk|martin luther|presidents/.test(t)&&r.n<=4)return"nth";
+  if(/memorial/.test(t)&&r.isLast)return"last";
+  if(Math.abs(r.eOff)<=3)return"easter";
+  if(Math.abs(r.tOff)<=3)return"thanksgiving";
+  return"weeks52";
+}
+function rollDate(start,rule){
+  const r=ruleInfo(start),y=r.y+1;
+  const ok=ruleOptions(start).some(o=>o[0]===rule);if(!ok)rule="weeks52";
+  if(rule==="nth")return nthWeekday(y,r.m,r.wd,r.n);
+  if(rule==="last")return lastWeekday(y,r.m,r.wd);
+  if(rule==="easter")return add(easter(y),r.eOff);
+  if(rule==="thanksgiving")return add(thanksgiving(y),r.tOff);
+  if(rule==="date")return new Date(Date.UTC(y,r.m,Math.min(r.day,new Date(Date.UTC(y,r.m+1,0)).getUTCDate())));
+  return add(r.d,364);
+}
+function rollEvent(e){
+  if(!validISO(e.start))return clone(e);
+  const ns=rollDate(e.start,e.repeat||"weeks52"),len=validISO(e.end)&&e.end>e.start?daysBetween(D(e.start),D(e.end)):0;
+  return {...clone(e),start:iso(ns),end:len?iso(add(ns,len)):"",label:bump(e.label)};
+}
+const bump=s=>String(s).replace(/\b(19|20)(\d{2})\b/g,m=>String(Number(m)+1));
+const rollDay=s=>validISO(s)?iso(add(D(s),364)):s;
+
+/* ================= store ================= */
+let cals={},saved={},deleted=new Set(),cur="",readOnly=false,etags={},who={email:"",groups:[],rules:{}};
+let activeMonth=0,selDate="",flashId="",lastC=null,calAction=null;
+
+function normCal(c){
+  const o={id:String(c.id),name:String(c.name||"Untitled"),kind:c.kind==="campus"?"campus":"master",masterId:String(c.masterId||""),
+    settings:c.settings||{},overrides:{...(c.overrides||{})},hidden:Array.isArray(c.hidden)?c.hidden.map(String):[],events:[]};
+  if(o.overrides.legend){const L=normLegend(o.overrides.legend,false);if(Object.keys(L).length)o.overrides.legend=L;else delete o.overrides.legend;}
+  if(o.kind==="master"){const s=o.settings;o.settings={title:s.title||"PRCA Academic Calendar",startMonth:/^\d{4}-\d{2}$/.test(s.startMonth||"")?s.startMonth:"2027-08",
+    monthCount:[8,10,12].includes(+s.monthCount)?+s.monthCount:10,firstDay:s.firstDay||"",lastDay:s.lastDay||"",countDivision:s.countDivision==="HS"?"HS":"MS",
+    summaryIntro:s.summaryIntro??"Instructional Minutes equivalent to",footer:s.footer||"",legendNote:"",legend:{}};
+    o.settings.legend=normLegend(s.legend,true);}
+  o.events=(c.events||[]).map(e=>{const x={id:String(e.id||newId()),start:String(e.start||""),end:String(e.end||""),label:String(e.label||""),
+    type:TYPES[e.type]?e.type:"note",who:WHO[e.who]?e.who:"all",term:TERMS[e.term]!==undefined?e.term:"",showDate:e.showDate!==false,repeat:e.repeat||""};
+    if(!x.repeat)x.repeat=guessRule(x);return x;});
+  return o;
+}
+const newId=()=>"e"+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"")||"calendar";
+const cal=()=>cals[cur];
+const masterOf=c=>c.kind==="campus"?cals[c.masterId]:c;
+function eff(c=cal()){ // settings + events as the page shows them
+  const m=masterOf(c);
+  if(c.kind==="master")return {s:c.settings,events:c.events.map(e=>({e,src:"own"}))};
+  if(!m)return {s:{...normCal({id:"x",kind:"master"}).settings,...c.overrides},events:c.events.map(e=>({e,src:"own"})),orphan:true};
+  const s={...m.settings};OVERRIDABLE.forEach(k=>{const v=c.overrides[k];if(v!==undefined&&v!=="")s[k]=v;});
+  if(c.overrides.legend){s.legend={};KINDS.forEach(k=>s.legend[k]={...m.settings.legend[k],...(c.overrides.legend[k]||{})});}
+  return {s,events:m.events.filter(e=>!c.hidden.includes(e.id)).map(e=>({e,src:"master"})).concat(c.events.map(e=>({e,src:"own"}))),
+    masterAll:m.events};
+}
+const yearOf=startMonth=>{const y=+startMonth.slice(0,4);return y+" - "+(y+1);};
+
+/* ================= calendar math ================= */
+function monthsOf(s){const [y,m]=s.startMonth.split("-").map(Number);const o=[];for(let i=0;i<s.monthCount;i++){const t=new Date(Date.UTC(y,m-1+i,1));o.push({y:t.getUTCFullYear(),m:t.getUTCMonth(),key:iso(t).slice(0,7)});}return o;}
+const yearLabel=s=>{const ms=monthsOf(s);return ms[0].y===ms[ms.length-1].y?String(ms[0].y):ms[0].y+" - "+ms[ms.length-1].y;};
+const evEnd=e=>validISO(e.end)&&e.end>=e.start?e.end:e.start;
+function compute(E){
+  const {s,events}=E,shade={},noSchool={HS:new Set(),MS:new Set()};
+  for(const {e} of events){if(!validISO(e.start))continue;
+    for(let d=D(e.start),t=D(evEnd(e));d<=t;d=add(d,1)){const k=iso(d);
+      if(e.type!=="note"){(shade[k]??={})[e.type]??={};shade[k][e.type][e.who]=true;}
+      if(e.type==="noschool"){if(e.who!=="MS")noSchool.HS.add(k);if(e.who!=="HS")noSchool.MS.add(k);}}}
+  const first=validISO(s.firstDay)?s.firstDay:"0000-00-00",last=validISO(s.lastDay)?s.lastDay:"9999-99-99";
+  const isSchool=(k,dv)=>{const w=D(k).getUTCDay();return w>0&&w<6&&k>=first&&k<=last&&!noSchool[dv].has(k);};
+  const count=(a,b,dv)=>{let n=0;if(!validISO(a)||!validISO(b))return 0;for(let d=D(a);d<=D(b);d=add(d,1))if(isSchool(iso(d),dv))n++;return n;};
+  const perMonth={};for(const mo of monthsOf(s)){const a=iso(new Date(Date.UTC(mo.y,mo.m,1))),b=iso(new Date(Date.UTC(mo.y,mo.m+1,0)));perMonth[mo.key]={HS:count(a,b,"HS"),MS:count(a,b,"MS")};}
+  const terms=events.map(x=>x.e).filter(e=>e.term&&validISO(e.start)).sort((a,b)=>a.start<b.start?-1:a.start>b.start?1:0);
+  const termCount={};let prev=null;for(const e of terms){const from=prev?iso(add(D(prev),1)):first;termCount[e.id]={HS:count(from,e.start,"HS"),MS:count(from,e.start,"MS")};prev=e.start;}
+  const sems=[];let p=null;for(const e of terms.filter(e=>e.term==="semester")){const from=p?iso(add(D(p),1)):first;sems.push({HS:count(from,e.start,"HS"),MS:count(from,e.start,"MS")});p=e.start;}
+  return {shade,perMonth,termCount,sems,total:{HS:count(first,last,"HS"),MS:count(first,last,"MS")}};
+}
+
+/* ================= sheet ================= */
+function dayStyle(info,s){if(!info)return"";for(const t of KINDS){if(info[t])return fillCSS(s.legend[t]);}return"";}
+function eventsInMonth(E,mo){
+  return E.events.map((x,i)=>({...x,i})).filter(({e})=>validISO(e.start)&&e.start.startsWith(mo.key))
+    .sort((x,y)=>{const ux=x.e.showDate===false,uy=y.e.showDate===false;if(ux!==uy)return ux?1:-1;return x.e.start<y.e.start?-1:x.e.start>y.e.start?1:x.i-y.i;});
+}
+function dateText(e){if(e.showDate===false)return"";const s=D(e.start),t=D(evEnd(e));return s.getTime()===t.getTime()?String(s.getUTCDate()):s.getUTCDate()+"-"+t.getUTCDate();}
+const ORD=["First","Second","Third","Fourth"];
+const boxLines=c=>[`School Days:&nbsp; ${c.total.MS} MS, ${c.total.HS} HS`].concat(c.sems.map((x,i)=>`${ORD[i]||"Next"} Semester:&nbsp; ${x.MS} MS, ${x.HS} HS`));
+function miniHTML(mo,c,s){
+  const first=new Date(Date.UTC(mo.y,mo.m,1)),dim=new Date(Date.UTC(mo.y,mo.m+1,0)).getUTCDate(),lead=first.getUTCDay();
+  let h=`<div class="mini"><div class="bar">${MONTHS[mo.m]} ${mo.y}</div><table><tr>${DOW.map(d=>`<th>${d}</th>`).join("")}</tr>`;
+  for(let w=0;w<6;w++){h+="<tr>";for(let dw=0;dw<7;dw++){const d=w*7+dw-lead+1;
+    if(d<1||d>dim){h+="<td></td>";continue;}const k=`${mo.key}-${String(d).padStart(2,"0")}`;
+    h+=`<td data-date="${k}" class="${k===selDate?"sel":""}" style="${dayStyle(c.shade[k],s)}" title="Add an event on ${MONTHS[mo.m]} ${d}">${d}</td>`;}h+="</tr>";}
+  return h+"</table></div>";
+}
+function evHTML(E,mo,c,idx){const s=E.s,n=c.perMonth[mo.key][s.countDivision];
+  let h=`<div class="ev${idx===activeMonth?" active":""}" data-mi="${idx}"><h3>${MONTHS[mo.m].toUpperCase()} (${n} school day${n===1?"":"s"})</h3>`;
+  for(const {e} of eventsInMonth(E,mo)){const t=c.termCount[e.id];h+=`<div class="row" data-eid="${e.id}"><span class="dt">${dateText(e)}</span><span>${esc(e.label)}${e.term&&t?` (${t[s.countDivision]} days)`:""}${e.who!=="all"?` <b>(${e.who} only)</b>`:""}</span></div>`;}
+  return h+"</div>";}
+function sheetHTML(E,c){const s=E.s,ms=monthsOf(s),half=Math.ceil(ms.length/2),L=s.legend;
+  let h=`<div class="sheet"><div class="sh-head"><div class="legend">${KINDS.map(t=>`<div><s style="${fillCSS(L[t])}"></s>${esc(L[t].label)}</div>`).join("")}</div>
+   <div class="sh-title"><h1>${esc(s.title)}</h1><h2>${yearLabel(s)}</h2></div><div class="summary">${esc(s.summaryIntro)}<br>${boxLines(c).join("<br>")}</div></div>
+   <div class="sh-body" style="grid-template-rows:repeat(${half},1fr)">`;
+  for(let r=0;r<half;r++){const a=ms[r],b=ms[r+half];h+=miniHTML(a,c,s)+evHTML(E,a,c,r)+(b?evHTML(E,b,c,r+half)+miniHTML(b,c,s):"<div></div><div></div>");}
+  return h+`</div><div class="sh-foot">${esc(s.footer)}</div></div>`;}
+function fit(root){const tight=[];root.querySelectorAll(".ev").forEach(ev=>{let fs=11.5;ev.style.setProperty("--fs",fs+"px");
+  while(ev.scrollHeight>ev.clientHeight+1&&fs>8){fs-=.5;ev.style.setProperty("--fs",fs+"px");}if(ev.scrollHeight>ev.clientHeight+1)tight.push(+ev.dataset.mi);});return tight;}
+function renderSheet(){
+  const E=eff(),c=compute(E);lastC=c;const host=document.getElementById("sheet-host");host.innerHTML=sheetHTML(E,c);
+  const tight=fit(host);scale();warnings(E,c,tight);
+  document.getElementById("tb-year").textContent=`${yearLabel(E.s)} · ${c.total.MS} MS / ${c.total.HS} HS days`;
+  document.getElementById("setup-year").textContent=yearLabel(E.s);
+  document.getElementById("box-preview").innerHTML=`${esc(E.s.summaryIntro)}<br><span class="auto">${boxLines(c).join("<br>")}</span>`;
+  monthCounts(c);applyHL();}
+function scale(){const f=document.getElementById("frame"),s=f.querySelector(".sheet");if(!s)return;const k=Math.min(1,f.clientWidth/1056);s.style.transform=`scale(${k})`;f.style.height=816*k+"px";}
+addEventListener("resize",scale);
+function warnings(E,c,tight){
+  const w=[],wid={},s=E.s,ms=monthsOf(s),a=ms[0].key+"-01",lm=ms[ms.length-1],b=iso(new Date(Date.UTC(lm.y,lm.m+1,0)));
+  if(E.orphan)w.push("This campus calendar's master calendar was deleted. Link it to a master on the Calendars tab.");
+  const add=(t,id)=>{w.push(t);if(id)wid[t]=id;};
+  E.events.forEach(({e})=>{if(!validISO(e.start))add(`An event (“${e.label||"no text"}”) needs a start date.`,e.id);
+    else if(e.end&&validISO(e.end)&&e.end<e.start)add(`“${e.label}” ends before it starts.`,e.id);
+    else if(e.start<a||e.start>b)add(`“${e.label||"(no text)"}” is dated ${usDate(e.start)}, outside ${yearLabel(s)}, so it isn't on the calendar.`,e.id);});
+  E.events.filter(({e})=>validISO(e.start)&&!e.label.trim()).forEach(({e})=>add(`The event on ${usDate(e.start)}${e.end&&e.end>e.start?" – "+usDate(e.end):""} has no text, so only a date shows.`,e.id));
+  for(const k of ["firstDay","lastDay"]){const v=s[k];if(!validISO(v))w.push("Set the first and last day of school on the Setup tab.");else{const wd=D(v).getUTCDay();if(wd===0||wd===6)w.push(`The ${k==="firstDay"?"first":"last"} day of school (${usDate(v)}) is a ${wd?"Saturday":"Sunday"}.`);}}
+  if(c.sems.length===1)w.push("Only one event is marked “Ends a semester”. Mark the end of semester 2 too.");
+  tight.forEach(i=>w.push(`${MONTHS[ms[i].m]} has more lines than fit. Shorten or combine a few.`));
+  const u=[...new Set(w)];
+  document.getElementById("warnings").innerHTML=u.length?`<div class="warnlist" role="status"><b>Check before printing · ${u.length} thing${u.length>1?"s":""} to fix</b><ul>${u.map(x=>`<li><span>${esc(x)}</span>${wid[x]?`<button type="button" data-goto="${esc(wid[x])}">Show me</button>`:""}</li>`).join("")}</ul></div>`
+    :`<div class="okline">Ready to print. No problems found.</div>`;}
+document.getElementById("warnings").addEventListener("click",ev=>{const b=ev.target.closest("[data-goto]");if(!b)return;const id=b.dataset.goto;
+  const E=eff(),hit=E.events.find(x=>x.e.id===id);if(!hit)return;const ms=monthsOf(E.s),e=hit.e;
+  const i=validISO(e.start)?ms.findIndex(m=>e.start.startsWith(m.key)):-1;activeMonth=i>=0?i:"other";hlId=id;showTab("events");renderEvents();renderSheet();
+  const r=document.querySelector(`#month-editor [data-id="${id}"],#month-editor [data-mid="${id}"]`);if(r){r.scrollIntoView({block:"center",behavior:"smooth"});const f=r.querySelector(".lbl");if(f)f.focus({preventScroll:true});}
+  if(hit.src==="master"&&cal().kind==="campus")toast("This event belongs to the master calendar. Open the master to change it.");});
+
+/* ================= tabs ================= */
+const TABS=["events","title","setup","cals"];
+function showTab(n){TABS.forEach(t=>{document.getElementById("tab-"+t).setAttribute("aria-selected",t===n);document.getElementById("pane-"+t).hidden=t!==n;});}
+TABS.forEach(t=>document.getElementById("tab-"+t).addEventListener("click",()=>{showTab(t);if(t==="cals")renderCals();}));
+
+/* ================= events tab ================= */
+function rowHTML(e){const s=eff().s,chip=e.type==="note"?"transparent":s.legend[e.type].color,chipCSS=e.type==="note"?"background:transparent":fillCSS(s.legend[e.type]);
+  const opts=ruleOptions(e.start),rule=opts.some(o=>o[0]===e.repeat)?e.repeat:"weeks52";
+  return `<div class="erow${e.id===flashId?" flash":""}" data-id="${e.id}" style="border-left-color:${chip==="transparent"?"#c3cedb":chip}">
+   <div class="r1"><input class="lbl" type="text" data-k="label" value="${esc(e.label)}" placeholder="What's happening (e.g. No School - Labor Day)" aria-label="Event text">
+    <label class="f">Date<input type="date" data-k="start" value="${esc(e.start)}"></label>
+    <label class="f">Through (optional)<input type="date" data-k="end" value="${esc(e.end)}"></label></div>
+   <div class="r2"><span class="chip" style="${chipCSS}"></span>
+    <select data-k="type" aria-label="Day type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${e.type===k?" selected":""}>${v}</option>`).join("")}</select>
+    <select data-k="who" aria-label="Applies to">${Object.entries(WHO).map(([k,v])=>`<option value="${k}"${e.who===k?" selected":""}>${v}</option>`).join("")}</select>
+    <select data-k="term" aria-label="Term end">${Object.entries(TERMS).map(([k,v])=>`<option value="${k}"${e.term===k?" selected":""}>${v}</option>`).join("")}</select></div>
+   <div class="r3"><label class="f">Next year, this lands on<select data-k="repeat">${opts.map(([k,v])=>`<option value="${k}"${rule===k?" selected":""}>${esc(v)}</option>`).join("")}</select></label>
+    <button class="btn sm pill-del" type="button" data-act="del">Delete</button></div>
+   <label class="chk"><input type="checkbox" data-k="showDate"${e.showDate!==false?" checked":""}> Show the date on the calendar</label></div>`;}
+function mrowHTML(e,hidden){const s=eff().s,chipCSS=e.type==="note"?"background:transparent":fillCSS(s.legend[e.type]);
+  return `<div class="mrow${hidden?" off":""}" data-mid="${e.id}"><span class="dt">${dateText({...e,showDate:true})}</span>
+   <span class="t"><span class="chip" style="${chipCSS}"></span> ${esc(e.label||"(no text)")}</span>
+   <label class="chk" title="Show on this campus"><input type="checkbox" data-act="toggle"${hidden?"":" checked"}> Show</label></div>`;}
+function renderEvents(){
+  const E=eff(),s=E.s,ms=monthsOf(s),c=cal();if(activeMonth!=="other"&&activeMonth>=ms.length)activeMonth=0;
+  document.getElementById("month-tabs").innerHTML=ms.map((m,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===activeMonth}">${MONTHS[m.m].slice(0,3)}</button>`).join("")
+    +`<button type="button" data-i="other" aria-pressed="${activeMonth==="other"}">Other dates</button>`;
+  const box=document.getElementById("month-editor"),a=ms[0].key+"-01",lm=ms[ms.length-1],b=iso(new Date(Date.UTC(lm.y,lm.m+1,0)));
+  let head,own,mst=[],addDate="";
+  if(activeMonth==="other"){own=c.events.filter(e=>!validISO(e.start)||e.start<a||e.start>b);
+    head=`<div class="mhead"><b>Outside ${yearLabel(s)}</b><span>${own.length} event${own.length===1?"":"s"}</span></div><p class="note">These won't print.</p>`;}
+  else{const mo=ms[activeMonth];own=c.events.filter(e=>validISO(e.start)&&e.start.startsWith(mo.key)).sort((x,y)=>x.start<y.start?-1:x.start>y.start?1:0);
+    if(c.kind==="campus"&&E.masterAll)mst=E.masterAll.filter(e=>validISO(e.start)&&e.start.startsWith(mo.key)).sort((x,y)=>x.start<y.start?-1:x.start>y.start?1:0);
+    head=`<div class="mhead"><b>${MONTHS[mo.m]} ${mo.y}</b><span data-mc="${mo.key}"></span></div>`;addDate=selDate&&selDate.startsWith(mo.key)?selDate:mo.key+"-01";}
+  let body="";
+  if(mst.length)body+=`<div class="grouphead">From ${esc(masterOf(c).name)}</div><div class="sec">${mst.map(e=>mrowHTML(e,c.hidden.includes(e.id))).join("")}</div>`;
+  if(c.kind==="campus"&&activeMonth!=="other")body+=`<div class="grouphead">${esc(c.name)} only</div>`;
+  body+=`<div class="sec" style="margin-top:8px">${own.length?own.map(rowHTML).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
+  box.innerHTML=head+body+(activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}" style="margin-top:10px">+ Add ${c.kind==="campus"?"campus ":""}event</button>`);
+  if(lastC)monthCounts(lastC);
+  if(flashId){hlId=flashId;const el=box.querySelector(`[data-id="${flashId}"] .lbl`);if(el){el.focus();el.scrollIntoView({block:"nearest"});}flashId="";}
+  applyHL();
+}
+let hlId="";
+function applyHL(){
+  document.querySelectorAll("#sheet-host .hl").forEach(n=>n.classList.remove("hl"));
+  document.querySelectorAll("#month-editor .on").forEach(n=>n.classList.remove("on"));
+  if(!hlId||!cals[cur])return;
+  const hit=eff().events.find(x=>x.e.id===hlId)||((eff().masterAll||[]).find(e=>e.id===hlId)?{e:eff().masterAll.find(e=>e.id===hlId)}:null);
+  const row=document.querySelector(`#month-editor [data-id="${hlId}"],#month-editor [data-mid="${hlId}"]`);if(row)row.classList.add("on");
+  if(!hit||!validISO(hit.e.start))return;const e=hit.e;
+  for(let d=D(e.start),t=D(evEnd(e)),n=0;d<=t&&n<400;d=add(d,1),n++){const td=document.querySelector(`#sheet-host td[data-date="${iso(d)}"]`);if(td)td.classList.add("hl");}
+  const line=document.querySelector(`#sheet-host .row[data-eid="${hlId}"]`);if(line)line.classList.add("hl");
+}
+document.getElementById("month-editor").addEventListener("focusin",ev=>{const r=ev.target.closest(".erow,.mrow");if(r){const id=r.dataset.id||r.dataset.mid;if(id!==hlId){hlId=id;applyHL();}}});
+document.getElementById("month-editor").addEventListener("pointerdown",ev=>{const r=ev.target.closest(".erow,.mrow");if(r){hlId=r.dataset.id||r.dataset.mid;applyHL();}});
+function monthCounts(c){document.querySelectorAll("[data-mc]").forEach(el=>{const n=c.perMonth[el.dataset.mc];if(n)el.textContent=`${n.MS} school days MS · ${n.HS} HS`;});
+  document.querySelectorAll(".ev").forEach(ev=>ev.classList.toggle("active",+ev.dataset.mi===activeMonth));}
+function addEvent(date){if(!canEditCal(cal())){toast(`${cal().name} is view only for you.`);return;}const e={id:newId(),start:date,end:"",label:"",type:"note",who:"all",term:"",showDate:true,repeat:"weeks52"};
+  cal().events.push(e);flashId=e.id;selDate=date;const i=monthsOf(eff().s).findIndex(m=>date.startsWith(m.key));if(i>=0)activeMonth=i;showTab("events");changed(true);}
+document.getElementById("month-tabs").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;activeMonth=b.dataset.i==="other"?"other":+b.dataset.i;renderEvents();renderSheet();});
+const me=document.getElementById("month-editor");
+me.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");if(!b)return;
+  if(b.dataset.act==="add")addEvent(b.dataset.date);
+  const row=b.closest(".erow");
+  if(b.dataset.act==="del"){me.querySelectorAll(".confirm").forEach(n=>n.remove());const e=cal().events.find(x=>x.id===row.dataset.id);
+    const box=document.createElement("div");box.className="confirm";box.setAttribute("role","alertdialog");
+    box.innerHTML=`<span>Are you sure you want to delete <b></b>?</span><div><button class="btn sm danger-solid" type="button" data-act="del-yes">Yes, delete</button><button class="btn sm" type="button" data-act="del-no">No</button></div>`;
+    box.querySelector("b").textContent=`“${(e&&e.label.trim())||"this event"}”${e&&validISO(e.start)?" ("+usDate(e.start)+(e.end&&e.end>e.start?" – "+usDate(e.end):"")+")":""}`;
+    row.appendChild(box);box.querySelector("[data-act=del-no]").focus();}
+  if(b.dataset.act==="del-no"){b.closest(".confirm").remove();}
+  if(b.dataset.act==="del-yes"){const c=cal(),id=row.dataset.id,idx=c.events.findIndex(x=>x.id===id),e=c.events[idx];c.events=c.events.filter(x=>x.id!==id);if(hlId===id)hlId="";changed(true);
+    toast(`Deleted “${(e&&e.label)||"event"}”.`,{label:"Undo",run:()=>{if(!cals[c.id]||!e)return;cals[c.id].events.splice(Math.min(idx,cals[c.id].events.length),0,e);if(cur===c.id){hlId=e.id;}changed(true);toast(`Restored “${e.label||"event"}”.`);}});}});
+me.addEventListener("change",ev=>{
+  const t=ev.target.closest("[data-act=toggle]");if(t){const id=t.closest(".mrow").dataset.mid,c=cal();
+    c.hidden=t.checked?c.hidden.filter(x=>x!==id):[...new Set([...c.hidden,id])];changed(true);return;}
+  if(!ev.target.matches("input[type=text]"))onField(ev,["start","type"].includes(ev.target.dataset.k));});
+me.addEventListener("input",ev=>{if(ev.target.matches("input[type=text]"))onField(ev,false);});
+function onField(ev,structural){const inp=ev.target.closest("[data-k]");if(!inp)return;const row=inp.closest(".erow");if(!row)return;
+  const e=cal().events.find(x=>x.id===row.dataset.id);if(!e)return;const k=inp.dataset.k;e[k]=inp.type==="checkbox"?inp.checked:inp.value;
+  if(k==="start"&&validISO(e.start)){if(!ruleOptions(e.start).some(o=>o[0]===e.repeat))e.repeat=guessRule(e);
+    const i=monthsOf(eff().s).findIndex(m=>e.start.startsWith(m.key));if(i!==activeMonth){activeMonth=i>=0?i:"other";}flashId=e.id;}
+  changed(structural);}
+document.getElementById("sheet-host").addEventListener("click",ev=>{const d=ev.target.closest("[data-date]");if(d){addEvent(d.dataset.date);return;}
+  const ln=ev.target.closest(".row[data-eid]");if(ln){const id=ln.dataset.eid,mi=+ln.closest("[data-mi]").dataset.mi;hlId=id;activeMonth=mi;showTab("events");renderEvents();renderSheet();
+    const r=document.querySelector(`#month-editor [data-id="${id}"],#month-editor [data-mid="${id}"]`);if(r){r.scrollIntoView({block:"center",behavior:"smooth"});const f=r.querySelector(".lbl");if(f)f.focus({preventScroll:true});}return;}
+  const m=ev.target.closest("[data-mi]");if(m){activeMonth=+m.dataset.mi;showTab("events");renderEvents();renderSheet();}});
+
+/* ================= title & setup ================= */
+const F={title:"s-title",summaryIntro:"s-intro",footer:"s-foot",startMonth:"s-start",monthCount:"s-count",firstDay:"s-first",lastDay:"s-last",countDivision:"s-div"};
+function fill(){
+  const c=cal(),E=eff(),isCampus=c.kind==="campus",m=masterOf(c);
+  for(const [k,id] of Object.entries(F)){const el=document.getElementById(id);
+    if(isCampus&&OVERRIDABLE.includes(k))el.value=c.overrides[k]??"";else el.value=E.s[k];}
+  document.getElementById("s-div").innerHTML=(isCampus?`<option value="">Same as master (${m?m.settings.countDivision:"MS"})</option>`:"")+`<option value="MS">Middle School counts</option><option value="HS">High School counts</option>`;
+  document.getElementById("s-div").value=isCampus?(c.overrides.countDivision||""):E.s.countDivision;
+
+  ["s-title","s-intro","s-foot"].forEach(id=>{const el=document.getElementById(id),k=Object.keys(F).find(x=>F[x]===id);el.placeholder=isCampus&&m?m.settings[k]:"";});
+  ["s-start","s-count"].forEach(id=>document.getElementById(id).disabled=isCampus);
+  document.getElementById("year-inherit").hidden=!isCampus;
+  const li=document.getElementById("legend-inherit"),own=isCampus&&c.overrides.legend;
+  li.hidden=!own;li.innerHTML=own?`<button class="btn sm" type="button" data-reset-legend>Reset to ${esc(m?m.name:"master")}</button>`:"";
+  const ci=document.getElementById("color-inherit");ci.hidden=!own;ci.innerHTML=li.innerHTML;
+  KINDS.forEach(t=>document.getElementById("l-"+t).value=E.s.legend[t].label);
+  document.getElementById("color-ed").innerHTML=KINDS.map(t=>{const L=E.s.legend[t];return `<div class="sec" style="gap:6px"><div class="colorrow"><input type="color" data-c="${t}" value="${esc(L.color)}" aria-label="${esc(L.label)} color"><b style="font-size:13px">${esc(L.label)}</b>
+    <select data-p="${t}" aria-label="${esc(L.label)} style">${Object.entries(PATTERNS).map(([k,v])=>`<option value="${k}"${(L.pattern||"solid")===k?" selected":""}>${v}</option>`).join("")}</select>
+    <span class="swatchcell" style="${fillCSS(L)}" title="Preview">12</span></div>
+    ${`<div class="brandpicks">Quick pick: ${BRAND.map(([h,n])=>`<button type="button" data-bp="${t}" data-hex="${h}" title="${n}" aria-label="${n}" style="background:${h}"></button>`).join("")}</div>`}</div>`;}).join("");
+  document.getElementById("kind-pill").className="pill "+c.kind;
+  document.getElementById("kind-pill").textContent=isCampus?`Campus · uses ${m?m.name:"missing master"}`:"Master";
+}
+for(const [k,id] of Object.entries(F)){document.getElementById(id).addEventListener("input",ev=>{
+  const c=cal();let v=ev.target.value;if(k==="monthCount")v=+v;if(k==="startMonth"&&!/^\d{4}-\d{2}$/.test(v))return;
+  if(c.kind==="campus"){if(!OVERRIDABLE.includes(k))return;if(v==="")delete c.overrides[k];else c.overrides[k]=v;}else c.settings[k]=v;
+  changed(k==="startMonth"||k==="monthCount");});}
+function legendTarget(t){const c=cal();if(c.kind==="master")return c.settings.legend[t];
+  c.overrides.legend??={};c.overrides.legend[t]={...eff(c).s.legend[t],...(c.overrides.legend[t]||{})};return c.overrides.legend[t];}
+KINDS.forEach(t=>document.getElementById("l-"+t).addEventListener("input",ev=>{legendTarget(t).label=ev.target.value;changed(false);}));
+document.addEventListener("click",ev=>{if(!ev.target.closest("[data-reset-legend]"))return;delete cal().overrides.legend;fill();changed(true);toast("Legend reset.");});
+const ce=document.getElementById("color-ed");
+function setLegend(t,k,v){const L=legendTarget(t);L[k]=v;const wasCampusNew=cal().kind==="campus";changed(true);
+  const row=ce.querySelector(`[data-c="${t}"]`).closest(".colorrow");row.querySelector(".swatchcell").setAttribute("style",fillCSS(L));
+  if(k==="color")row.querySelector("[data-c]").value=v;if(wasCampusNew){const li=document.getElementById("legend-inherit");if(li&&!li.querySelector("[data-reset-legend]"))fill();}}
+ce.addEventListener("input",ev=>{const t=ev.target.dataset.c;if(t)setLegend(t,"color",ev.target.value);});
+ce.addEventListener("change",ev=>{const t=ev.target.dataset.p;if(t)setLegend(t,"pattern",ev.target.value);});
+ce.addEventListener("click",ev=>{const b=ev.target.closest("[data-bp]");if(b)setLegend(b.dataset.bp,"color",b.dataset.hex);});
+
+/* ================= calendars tab ================= */
+function startOf(c){return (masterOf(c)||c).settings.startMonth||"2027-08";}
+function renderPicker(){
+  const ids=Object.keys(cals).sort((a,b)=>{const ca=cals[a],cb=cals[b];return startOf(cb).localeCompare(startOf(ca))||(ca.kind===cb.kind?ca.name.localeCompare(cb.name):ca.kind==="master"?-1:1);});
+  const byYear={};ids.forEach(id=>{(byYear[yearOf(startOf(cals[id]))]??=[]).push(id);});
+  document.getElementById("cal-pick").innerHTML=Object.entries(byYear).map(([y,list])=>`<optgroup label="${y}">${list.map(id=>`<option value="${id}"${id===cur?" selected":""}>${esc(cals[id].name)}${cals[id].kind==="master"?" (master)":""} · ${y}</option>`).join("")}</optgroup>`).join("");
+  return byYear;
+}
+function renderCals(){
+  const byYear=renderPicker();
+  document.getElementById("cal-list").innerHTML=Object.entries(byYear).map(([y,list])=>`<div class="yr">${y}</div>`+list.map(id=>{const c=cals[id],m=masterOf(c),linked=Object.values(cals).filter(x=>x.masterId===id).length;
+    const dirty=isDirty(id);
+    return `<div class="calrow${id===cur?" current":""}" data-cid="${id}"><div class="top"><b>${esc(c.name)}</b><span class="pill ${c.kind}">${c.kind==="master"?`Master${linked?` · ${linked} campus${linked>1?"es":""}`:""}`:`Campus · uses ${m?esc(m.name):"missing master"}`}</span>${dirty?`<span class="sub">unsaved</span>`:""}</div>
+      <div class="acts">${id===cur?`<span class="sub">Open now</span>`:`<button class="btn sm" data-ca="open">Open</button>`}<button class="btn sm" data-ca="next">Make next year's version…</button><button class="btn sm" data-ca="dup">Duplicate</button><button class="btn sm pill-del" data-ca="del">Delete</button></div></div>`;}).join("")).join("");
+  renderAction();
+  const years=[];const base=+startOf(cal()).slice(0,4);for(let y=base-1;y<=base+3;y++)years.push(y);
+  const ny=document.getElementById("n-year");const keep=ny.value;ny.innerHTML=years.map(y=>`<option value="${y}">${y} - ${y+1}</option>`).join("");ny.value=keep||String(base);
+  const masters=Object.values(cals).filter(c=>c.kind==="master");
+  const nm=document.getElementById("n-master");const km=nm.value;nm.innerHTML=masters.map(m=>`<option value="${m.id}">${esc(m.name)} · ${yearOf(m.settings.startMonth)}</option>`).join("");if(km&&cals[km])nm.value=km;
+  syncNewForm();
+}
+function syncNewForm(){const k=document.getElementById("n-kind").value;document.getElementById("n-master-w").hidden=k!=="campus";document.getElementById("n-year-w").hidden=k==="campus";}
+document.getElementById("n-kind").addEventListener("change",syncNewForm);
+function uniqueId(base){let id=slug(base),n=2;while(cals[id])id=slug(base)+"-"+n++;return id;}
+function open(id){cur=id;activeMonth=0;selDate="";fill();renderEvents();renderSheet();renderCals();applyAccess();}
+document.getElementById("cal-pick").addEventListener("change",ev=>open(ev.target.value));
+document.getElementById("cal-list").addEventListener("click",ev=>{const b=ev.target.closest("[data-ca]");if(!b)return;const id=b.closest("[data-cid]").dataset.cid,c=cals[id],act=b.dataset.ca;
+  if(act==="open")open(id);
+  if(act==="dup"){if(!canEditCal({...c,name:c.name+" copy"})){toast(`You can't create a copy of ${c.name}.`);return;}const n=clone(c);n.name=c.name+" copy";n.id=uniqueId(n.name+"-"+yearOf(startOf(c)));cals[n.id]=n;open(n.id);changed(false);toast("Copy made. Rename it on the Title tab or below, then save.");}
+  if(act==="del"){const linked=Object.values(cals).filter(x=>x.masterId===id);calAction={type:"del",id,linked:linked.map(x=>x.name)};renderAction();}
+  if(act==="next"){calAction={type:"next",id};renderAction();}});
+function planNext(id){ // build the next-year calendar(s) without saving
+  const c=cals[id],out={warn:"",preview:[]};
+  if(c.kind==="master"){const s=c.settings,[y,m]=s.startMonth.split("-").map(Number);
+    const n=clone(c);n.name=bump(c.name);n.id=uniqueId(slug(c.name)+"-"+(y+1)+"-"+(y+2));
+    n.settings.startMonth=(y+1)+"-"+String(m).padStart(2,"0");n.settings.firstDay=rollDay(s.firstDay);n.settings.lastDay=rollDay(s.lastDay);n.settings.footer=bump(s.footer);n.settings.title=bump(s.title);
+    n.events=c.events.map(rollEvent);out.cal=n;
+    out.preview=[["First day of school",s.firstDay,n.settings.firstDay,"same weekday"],["Last day of school",s.lastDay,n.settings.lastDay,"same weekday"]]
+      .concat(c.events.map((e,i)=>[e.label||"(no text)",e.start,n.events[i].start,(ruleOptions(e.start).find(o=>o[0]===e.repeat)||ruleOptions(e.start)[0])[1]]));
+  }else{const m=masterOf(c);if(!m){out.warn="This campus has no master calendar to follow.";return out;}
+    const target=m.settings.startMonth.replace(/^\d{4}/,y=>String(+y+1));
+    const nm=Object.values(cals).find(x=>x.kind==="master"&&x.settings.startMonth===target&&slug(x.name).startsWith(slug(m.name).replace(/-\d{4}.*$/,"")))||Object.values(cals).find(x=>x.kind==="master"&&x.settings.startMonth===target);
+    if(!nm){out.warn=`Make next year's version of ${m.name} first. This campus will then follow it.`;return out;}
+    const n=clone(c);n.name=bump(c.name);n.id=uniqueId(slug(c.name)+"-"+yearOf(target).replace(/\s/g,""));n.masterId=nm.id;
+    ["firstDay","lastDay"].forEach(k=>{if(n.overrides[k])n.overrides[k]=rollDay(n.overrides[k]);});if(n.overrides.title)n.overrides.title=bump(n.overrides.title);if(n.overrides.footer)n.overrides.footer=bump(n.overrides.footer);
+    n.hidden=c.hidden.filter(h=>nm.events.some(e=>e.id===h));n.events=c.events.map(rollEvent);out.cal=n;out.master=nm;
+    out.preview=c.events.map((e,i)=>[e.label||"(no text)",e.start,n.events[i].start,(ruleOptions(e.start).find(o=>o[0]===e.repeat)||ruleOptions(e.start)[0])[1]]);}
+  return out;}
+function renderAction(){const box=document.getElementById("cal-action");if(!calAction||!cals[calAction.id]){box.innerHTML="";return;}
+  const c=cals[calAction.id];
+  if(calAction.type==="del"){box.innerHTML=`<div class="box confirm-cal"><b>Are you sure you want to delete ${esc(c.name)} (${yearOf(startOf(c))})?</b>${calAction.linked.length?`<span class="note">${calAction.linked.map(esc).join(", ")} use${calAction.linked.length===1?"s":""} this master and would lose its events.</span>`:""}
+     <div style="display:flex;gap:8px"><button class="btn sm danger-solid" data-x="del-go">Yes, delete</button><button class="btn sm" data-x="cancel">No</button></div></div>`;return;}
+  const p=planNext(calAction.id);
+  if(p.warn){box.innerHTML=`<div class="box"><span class="note">${esc(p.warn)}</span><div><button class="btn sm" data-x="cancel">OK</button></div></div>`;return;}
+  box.innerHTML=`<div class="box"><b>Create ${esc(p.cal.name)} · ${yearOf(startOf(p.cal))}</b>
+    ${c.kind==="campus"?`<span class="note">Uses ${esc(p.master.name)}.</span>`:""}
+    <div class="plist">${p.preview.map(([l,a,b,r])=>`<div><span>${esc(l)}<br>${esc(r)}</span><b>${usDate(a)} → ${usDate(b)}</b></div>`).join("")||`<div><span>No campus events to move.</span></div>`}</div>
+    <div style="display:flex;gap:8px"><button class="btn primary sm" data-x="next-go">Create it</button><button class="btn sm" data-x="cancel">Cancel</button></div></div>`;}
+document.getElementById("cal-action").addEventListener("click",ev=>{const x=ev.target.closest("[data-x]");if(!x)return;const a=x.dataset.x;
+  if(a==="cancel"){calAction=null;renderAction();return;}
+  if(a==="del-go"){if(!canEditCal(cals[calAction.id])){toast(`You can't delete ${cals[calAction.id].name}.`);calAction=null;renderAction();return;}const id=calAction.id;delete cals[id];deleted.add(id);calAction=null;if(cur===id)cur=Object.keys(cals)[0];
+    if(!cur){toast("You need at least one calendar.");return;}open(cur);changed(false);toast("Deleted. Click Save to make it final.");return;}
+  if(a==="next-go"){const p=planNext(calAction.id);if(!p.cal)return;if(!canEditCal(p.cal)){toast(`You can't create ${p.cal.name}.`);return;}cals[p.cal.id]=p.cal;calAction=null;open(p.cal.id);changed(false);toast(`${p.cal.name} created. Review it, then click Save.`);}});
+document.getElementById("btn-new").addEventListener("click",()=>{
+  const name=document.getElementById("n-name").value.trim();if(!name){toast("Give the calendar a name first.");document.getElementById("n-name").focus();return;}
+  const kind=document.getElementById("n-kind").value;let c;
+  if(kind==="master"){const y=+document.getElementById("n-year").value;
+    c=normCal({id:"x",name,kind:"master",settings:{title:"PRCA Academic Calendar",startMonth:y+"-08",legend:clone(DEFAULT_LEGEND)},events:[]});c.id=uniqueId(name+"-"+y+"-"+(y+1));}
+  else{const mid=document.getElementById("n-master").value;if(!cals[mid]){toast("Create a master calendar first.");return;}
+    c=normCal({id:"x",name,kind:"campus",masterId:mid,overrides:{title:`PRCA ${name} Academic Calendar`},events:[]});c.id=uniqueId(name+"-"+yearOf(cals[mid].settings.startMonth).replace(/\s/g,""));}
+  if(!canEditCal(c)){toast(`You can't create “${name}”. Ask an admin to add it.`);return;}
+  cals[c.id]=c;document.getElementById("n-name").value="";open(c.id);showTab("events");changed(false);toast(`${name} created. Add events, then click Save.`);});
+
+/* ================= saving ================= */
+const isDirty=id=>JSON.stringify(cals[id])!==saved[id];
+const DRAFT_KEY="prca-cal-drafts-v3";
+let BASE="";const baseSig=()=>BASE;
+function dirtyIds(){return Object.keys(cals).filter(isDirty);}
+function changed(structural){clearTimeout(changed.t);changed.t=setTimeout(renderSheet,90);if(structural)renderEvents();
+  const n=dirtyIds().length+deleted.size;setStatus(n?"dirty":"saved",n?`Unsaved changes${n>1?` in ${n} calendars`:""}`:"");
+  try{n?localStorage.setItem(DRAFT_KEY,JSON.stringify({base:baseSig(),cals,deleted:[...deleted]})):localStorage.removeItem(DRAFT_KEY);}catch(_){}
+  renderPicker();}
+function setStatus(s,text){const el=document.getElementById("status"),btn=document.getElementById("btn-save");el.dataset.s=s;
+  document.getElementById("status-text").textContent=text||{saved:"All changes saved",dirty:"Unsaved changes",saving:"Saving…",error:"Couldn't save"}[s];
+  btn.disabled=s!=="dirty"&&s!=="error";
+  const n=Object.keys(cals).filter(isDirty).length+deleted.size;document.getElementById("btn-discard").hidden=!n;if(!n)document.getElementById("discard-pop").hidden=true;}
+async function save(){
+  const ids=dirtyIds(),dels=[...deleted],problems=[];let done=0;
+  setStatus("saving");
+  for(const id of ids){const c=cals[id];
+    if(!canEditCal(c)){problems.push(`You can't save ${c.name}.`);continue;}
+    try{const r=await api("PUT","/api/calendars/"+encodeURIComponent(id),c,etags[id]?{"if-match":etags[id]}:{});
+      etags[id]=r.etag;saved[id]=JSON.stringify(c);done++;}
+    catch(err){if(err.status===401)return setStatus("dirty");problems.push(err.message);}}
+  for(const id of dels){
+    try{await api("DELETE","/api/calendars/"+encodeURIComponent(id),null,etags[id]?{"if-match":etags[id]}:{});deleted.delete(id);delete saved[id];delete etags[id];done++;}
+    catch(err){if(err.status===401)return setStatus("dirty");if(err.status===404){deleted.delete(id);delete saved[id];}else problems.push(err.message);}}
+  BASE=String(Object.values(saved).join("").length)+":"+Object.keys(saved).sort().join(",");
+  const left=dirtyIds().length+deleted.size;
+  try{left?localStorage.setItem(DRAFT_KEY,JSON.stringify({base:baseSig(),cals,deleted:[...deleted]})):localStorage.removeItem(DRAFT_KEY);}catch(_){}
+  renderCals();
+  if(problems.length){setStatus("error",left?`${left} calendar${left>1?"s":""} not saved`:"");toast(problems[0]+(problems.length>1?` (and ${problems.length-1} more)`:""));}
+  else{setStatus("saved");toast("Saved.");}}
+document.getElementById("btn-save").addEventListener("click",save);
+addEventListener("keydown",ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="s"){ev.preventDefault();if(dirtyIds().length||deleted.size)save();}});
+
+/* ================= files ================= */
+function toast(t,action){const el=document.getElementById("toast");el.innerHTML="";const sp=document.createElement("span");sp.textContent=t;el.appendChild(sp);
+  if(action){const b=document.createElement("button");b.type="button";b.textContent=action.label;b.addEventListener("click",()=>{el.hidden=true;action.run();});el.appendChild(b);}
+  el.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>el.hidden=true,action?9000:4200);}
+document.getElementById("btn-discard").addEventListener("click",()=>{const p=document.getElementById("discard-pop");p.hidden=!p.hidden;if(!p.hidden)document.getElementById("discard-no").focus();});
+document.getElementById("discard-no").addEventListener("click",()=>{document.getElementById("discard-pop").hidden=true;});
+document.getElementById("discard-yes").addEventListener("click",()=>{
+  const next={};Object.keys(saved).forEach(id=>{next[id]=normCal(JSON.parse(saved[id]));});cals=next;deleted.clear();
+  try{localStorage.removeItem(DRAFT_KEY);}catch(_){}
+  document.getElementById("discard-pop").hidden=true;if(!cals[cur])cur=Object.keys(cals)[0];calAction=null;hlId="";
+  open(cur);changed(true);toast("Unsaved changes discarded. Everything is back to the last save.");});
+const fileBase=()=>{const E=eff();return (cal().name+" "+yearLabel(E.s)).replace(/[^\w\- ]+/g,"").replace(/\s+/g," ").trim();};
+async function saveFile(name,data){const url=URL.createObjectURL(data),a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),4000);}
+document.getElementById("btn-print").addEventListener("click",()=>window.print());
+document.getElementById("btn-pdf").addEventListener("click",async ev=>{const b=ev.currentTarget,t=b.textContent;b.disabled=true;b.textContent="Building PDF…";
+  try{try{await document.fonts.ready;}catch(_){}const st=document.getElementById("export-stage"),E=eff();st.innerHTML=sheetHTML(E,compute(E));fit(st);
+    st.querySelectorAll(".sel,.active").forEach(n=>n.classList.remove("sel","active"));
+    const cv=await html2canvas(st.firstChild,{scale:3,backgroundColor:"#ffffff",logging:false});st.innerHTML="";
+    const pdf=new window.jspdf.jsPDF({orientation:"landscape",unit:"in",format:"letter"});pdf.addImage(cv.toDataURL("image/jpeg",.95),"JPEG",0,0,11,8.5);
+    pdf.setProperties({title:`${E.s.title} ${yearLabel(E.s)}`,subject:"PRCA academic calendar",creator:"PRCA Calendar Builder",keywords:PDF_TAG+toB64(JSON.stringify(sharePack()))});
+    await saveFile(fileBase()+".pdf",pdf.output("blob"));}catch(_){toast("Couldn't build the PDF. Reload and try again.");}
+  b.disabled=false;b.textContent=t;});
+const PDF_TAG="PRCACAL1:";
+const toB64=t=>btoa(unescape(encodeURIComponent(t))),fromB64=b=>decodeURIComponent(escape(atob(b)));
+function sharePack(){const c=cal();return {format:"prca-calendar",calendar:c,master:c.kind==="campus"?masterOf(c):null};}
+document.getElementById("imp").addEventListener("change",async ev=>{const f=ev.target.files[0];ev.target.value="";if(!f)return;
+  try{let d;
+    if(/\.pdf$/i.test(f.name)||f.type==="application/pdf"){const bin=new Uint8Array(await f.arrayBuffer());let txt="";for(let i=0;i<bin.length;i+=65536)txt+=String.fromCharCode.apply(null,bin.subarray(i,i+65536));
+      const m=txt.match(/PRCACAL1:([A-Za-z0-9+\/=]+)/);if(!m){toast("This PDF has no calendar data in it. Use a PDF made with the Download PDF button on this page.");return;}
+      d=JSON.parse(fromB64(m[1]));}
+    else d=JSON.parse(await f.text());
+    const list=[];
+    if(d.format==="prca-calendar"){if(d.master)list.push(d.master);list.push(d.calendar);}
+    else if(Array.isArray(d.events)&&d.startMonth)list.push({id:"imported",name:"Imported calendar",kind:"master",settings:d,events:d.events});
+    else throw 0;
+    const map={};let last="";
+    for(const raw of list){let c=normCal(raw);const exists=Object.values(cals).find(x=>x.kind===c.kind&&x.name===c.name&&startOf(x)===startOf(c)&&c.kind==="master");
+      if(exists&&raw===d.master){map[raw.id]=exists.id;continue;}
+      c.id=uniqueId(c.name+"-"+yearOf(startOf(c.kind==="campus"?(cals[map[c.masterId]||c.masterId]||c):c)).replace(/\s/g,""));
+      if(c.kind==="campus")c.masterId=map[raw.masterId]||raw.masterId;
+      if(Object.values(cals).some(x=>x.name===c.name&&startOf(x)===startOf(c)))c.name+=" (imported)";
+      map[raw.id]=c.id;cals[c.id]=c;last=c.id;}
+    open(last);changed(false);toast(`Imported “${cals[last].name}”. Click Save to keep it.`);}
+  catch(_){toast("That file isn't a calendar from this page.");}});
+
+/* ================= sign-in (Cognito, authorization code + PKCE) ================= */
+const CFG=window.PRCA_CONFIG||{};
+const REDIRECT=location.origin+"/";
+const b64url=buf=>btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+const jwtBody=t=>{try{return JSON.parse(decodeURIComponent(escape(atob(t.split(".")[1].replace(/-/g,"+").replace(/_/g,"/")))));}catch(_){return {};}};
+const store={get:k=>{try{return localStorage.getItem(k);}catch(_){return null;}},set:(k,v)=>{try{localStorage.setItem(k,v);}catch(_){}},del:k=>{try{localStorage.removeItem(k);}catch(_){}}};
+async function signIn(){
+  const verifier=b64url(crypto.getRandomValues(new Uint8Array(32))),state=b64url(crypto.getRandomValues(new Uint8Array(16)));
+  const challenge=b64url(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(verifier)));
+  try{sessionStorage.setItem("pkce",JSON.stringify({verifier,state}));}catch(_){}
+  const q=new URLSearchParams({response_type:"code",client_id:CFG.userPoolClientId,redirect_uri:REDIRECT,scope:"openid email profile",code_challenge:challenge,code_challenge_method:"S256",state});
+  location.assign(`${CFG.cognitoDomain}/oauth2/authorize?${q}`);}
+async function tokenRequest(params){
+  const r=await fetch(`${CFG.cognitoDomain}/oauth2/token`,{method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},body:new URLSearchParams({client_id:CFG.userPoolClientId,...params})});
+  if(!r.ok)throw new Error("token "+r.status);const t=await r.json();
+  store.set("prca-id-token",t.id_token);if(t.refresh_token)store.set("prca-refresh-token",t.refresh_token);return t.id_token;}
+async function finishSignIn(){ // back from the sign-in page with ?code=…
+  const p=new URLSearchParams(location.search),code=p.get("code");if(!code)return;
+  let saved={};try{saved=JSON.parse(sessionStorage.getItem("pkce")||"{}");sessionStorage.removeItem("pkce");}catch(_){}
+  history.replaceState(null,"",location.pathname);
+  if(!saved.verifier||saved.state!==p.get("state"))return;
+  try{await tokenRequest({grant_type:"authorization_code",code,redirect_uri:REDIRECT,code_verifier:saved.verifier});}catch(_){}}
+async function idToken(){
+  const t=store.get("prca-id-token");if(t&&jwtBody(t).exp*1000>Date.now()+60000)return t;
+  const rt=store.get("prca-refresh-token");if(!rt)return null;
+  try{return await tokenRequest({grant_type:"refresh_token",refresh_token:rt});}catch(_){store.del("prca-refresh-token");return null;}}
+function signOut(){store.del("prca-id-token");store.del("prca-refresh-token");
+  location.assign(`${CFG.cognitoDomain}/logout?${new URLSearchParams({client_id:CFG.userPoolClientId,logout_uri:REDIRECT})}`);}
+function showGate(msg){const g=document.getElementById("gate");g.hidden=false;if(msg)document.getElementById("gate-msg").textContent=msg;}
+document.getElementById("btn-signin").addEventListener("click",signIn);
+document.getElementById("btn-signout").addEventListener("click",signOut);
+async function api(method,path,body,headers={}){
+  const t=await idToken();if(!t){showGate("Your sign-in expired. Sign in again to keep working; your unsaved edits are kept.");throw Object.assign(new Error("signin"),{status:401});}
+  const r=await fetch(CFG.apiUrl+path,{method,headers:{authorization:"Bearer "+t,...(body?{"content-type":"application/json"}:{}),...headers},body:body?JSON.stringify(body):undefined});
+  let data={};try{data=await r.json();}catch(_){}
+  if(r.status===401){showGate("Your sign-in expired. Sign in again to keep working; your unsaved edits are kept.");}
+  if(!r.ok)throw Object.assign(new Error(data.message||("HTTP "+r.status)),{status:r.status});
+  return data;}
+
+/* ================= who can edit what (same rules the server enforces) ================= */
+function canEditCal(c){if(!c)return false;const name=String(c.name||"").toLowerCase();
+  return who.groups.some(g=>(who.rules[g]||[]).some(r=>r==="*"||(r.startsWith("kind:")&&c.kind===r.slice(5))||(r.startsWith("name:")&&name.includes(r.slice(5).toLowerCase()))));}
+function applyAccess(){const ok=canEditCal(cal());document.body.classList.toggle("viewonly",!ok);
+  const bar=document.getElementById("viewonly-bar");bar.hidden=ok;
+  bar.textContent=ok?"":`View only. You can print and download ${cal().name}, but its editor makes changes.`;}
+
+/* ================= load ================= */
+async function boot(){
+  if(!CFG.apiUrl){showGate("This copy of the page isn't set up yet (config.js is missing). Deploy it with the GitHub workflow.");return;}
+  await finishSignIn();
+  if(!(await idToken())){showGate();return;}
+  let list;
+  try{who=await api("GET","/api/me");list=(await api("GET","/api/calendars")).calendars||[];}
+  catch(err){if(err.status!==401)showGate("Couldn't load the calendars: "+err.message+". Reload to try again.");return;}
+  document.getElementById("who-email").textContent=who.email;
+  for(const c of list){try{const n=normCal(c);cals[n.id]=n;saved[n.id]=JSON.stringify(n);etags[n.id]=c._etag;}catch(_){}}
+  if(!Object.keys(cals).length){const y=new Date().getMonth()>=6?new Date().getFullYear():new Date().getFullYear()-1;
+    const m=normCal({id:"x",name:"PRCA Master",kind:"master",settings:{title:"PRCA Academic Calendar",startMonth:y+"-08"},events:[]});m.id=uniqueId("prca-master-"+y+"-"+(y+1));cals[m.id]=m;}
+  BASE=String(Object.values(saved).join("").length)+":"+Object.keys(saved).sort().join(",");
+  try{const dr=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");if(dr&&dr.cals&&dr.base===baseSig()){for(const [id,c] of Object.entries(dr.cals))cals[id]=normCal(c);(dr.deleted||[]).forEach(id=>{delete cals[id];deleted.add(id);});}}catch(_){}
+  const mine=Object.keys(cals).filter(id=>canEditCal(cals[id]));
+  cur=mine.find(id=>cals[id].kind==="campus")||mine[0]||Object.keys(cals)[0];
+  open(cur);const n=dirtyIds().length+deleted.size;setStatus(n?"dirty":"saved",n?"Restored unsaved edits":"");
+}
+boot();
+})();
+</script>
+
+</body>
+</html>

@@ -1,0 +1,154 @@
+{
+ "id": "upper-campus-2027-2028",
+ "name": "Upper Campus",
+ "kind": "campus",
+ "masterId": "master-2027-2028",
+ "settings": {},
+ "overrides": {
+  "title": "PRCA Upper Campus Academic Calendar",
+  "footer": "12/01/2027 jk"
+ },
+ "hidden": [],
+ "events": [
+  {
+   "id": "a2",
+   "start": "2027-08-03",
+   "end": "",
+   "label": "All Student Registration",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "a4",
+   "start": "2027-08-24",
+   "end": "",
+   "label": "Back to School Night/Teacher Dedication",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "s2",
+   "start": "2027-09-24",
+   "end": "2027-09-29",
+   "label": "8th Grade DC Trip",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "s3",
+   "start": "2027-09-28",
+   "end": "2027-10-01",
+   "label": "7th Grade Learning Expedition 9/28 - 10/01",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "s4",
+   "start": "2027-09-29",
+   "end": "2027-10-01",
+   "label": "HS Retreat 9/29 - 10/01",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "s5",
+   "start": "2027-09-29",
+   "end": "2027-10-01",
+   "label": "6th Grade Learning Expedition 9/29 - 10/01",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "o2",
+   "start": "2027-10-01",
+   "end": "",
+   "label": "Homecoming TBD",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "o3",
+   "start": "2027-10-01",
+   "end": "",
+   "label": "Half Day for HS Students",
+   "type": "half",
+   "who": "HS",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "d1",
+   "start": "2027-12-13",
+   "end": "2027-12-16",
+   "label": "Semester Mastery & Synthesis",
+   "type": "adjusted",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j5",
+   "start": "2028-01-28",
+   "end": "",
+   "label": "Grandparents’ Day TBD",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "y1",
+   "start": "2028-05-07",
+   "end": "",
+   "label": "Senior Blessings Ceremony",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "y2",
+   "start": "2028-05-15",
+   "end": "2028-05-18",
+   "label": "Semester Mastery & Synthesis",
+   "type": "adjusted",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "y3",
+   "start": "2028-05-18",
+   "end": "",
+   "label": "8th Grade Promotion",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "y5",
+   "start": "2028-05-19",
+   "end": "",
+   "label": "Class of 2028 Graduation",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  }
+ ]
+}
