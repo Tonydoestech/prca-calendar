@@ -34,6 +34,28 @@ Parameters:
       Set 0 only if deploy fails with "unreserved concurrency" on a brand-new
       account; the API throttle below still applies.
 
+# ---------------------------------------------------------------------------
+# Tags: every resource that supports tags gets the same four, so you can find
+# and cost this project in the console (Billing → Cost allocation tags).
+# SAM applies these to the function and API, and PropagateTags also tags the
+# IAM role, permissions and stage that SAM creates for them.
+# ---------------------------------------------------------------------------
+Globals:
+  Function:
+    PropagateTags: true
+    Tags:
+      Project: prca-calendar
+      Environment: production
+      Owner: PRCA-IT
+      ManagedBy: CloudFormation
+  HttpApi:
+    PropagateTags: true
+    Tags:
+      Project: prca-calendar
+      Environment: production
+      Owner: PRCA-IT
+      ManagedBy: CloudFormation
+
 Conditions:
   CapConcurrency: !Not [!Equals [!Ref LambdaConcurrencyCap, 0]]
 
@@ -46,6 +68,7 @@ Resources:
   SiteBucket:
     Type: AWS::S3::Bucket
     Properties:
+      BucketName: !Sub "prca-calendar-site-${AWS::AccountId}"   # bucket names are global, so the account ID keeps it unique
       PublicAccessBlockConfiguration:
         BlockPublicAcls: true
         BlockPublicPolicy: true
@@ -58,6 +81,15 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # Lets CloudFront (and only this distribution) read the page files.
   SiteBucketPolicy:
@@ -95,6 +127,7 @@ Resources:
     DeletionPolicy: Retain
     UpdateReplacePolicy: Retain
     Properties:
+      BucketName: !Sub "prca-calendar-data-${AWS::AccountId}"
       VersioningConfiguration:
         Status: Enabled
       LifecycleConfiguration:
@@ -115,6 +148,15 @@ Resources:
         ServerSideEncryptionConfiguration:
           - ServerSideEncryptionByDefault:
               SSEAlgorithm: AES256
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # Refuse any request to the data bucket that isn't encrypted in transit (HTTPS).
   DataBucketPolicy:
@@ -144,7 +186,7 @@ Resources:
     Type: AWS::CloudFront::OriginAccessControl
     Properties:
       OriginAccessControlConfig:
-        Name: !Sub "${AWS::StackName}-site-oac"
+        Name: prca-calendar-site-oac
         OriginAccessControlOriginType: s3
         SigningBehavior: always
         SigningProtocol: sigv4
@@ -154,7 +196,7 @@ Resources:
     Type: AWS::CloudFront::Distribution
     Properties:
       DistributionConfig:
-        Comment: PRCA calendar builder
+        Comment: prca-calendar
         Enabled: true
         DefaultRootObject: index.html
         HttpVersion: http2and3
@@ -171,6 +213,15 @@ Resources:
           Compress: true
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # AWS managed: CachingOptimized
           ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # AWS managed: SecurityHeadersPolicy
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # =========================================================================
   # 3. SIGN-IN (Cognito)
@@ -184,6 +235,11 @@ Resources:
     UpdateReplacePolicy: Retain
     Properties:
       UserPoolName: prca-calendar-users
+      UserPoolTags:
+        Project: prca-calendar
+        Environment: production
+        Owner: PRCA-IT
+        ManagedBy: CloudFormation
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
       AdminCreateUserConfig:
@@ -274,6 +330,7 @@ Resources:
   HttpApi:
     Type: AWS::Serverless::HttpApi
     Properties:
+      Name: prca-calendar-http-api
       Auth:
         DefaultAuthorizer: CognitoAuth
         Authorizers:
@@ -357,15 +414,57 @@ Resources:
     Properties:
       LogGroupName: /aws/lambda/prca-calendar-api
       RetentionInDays: 30
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # =========================================================================
-  # 5. GUARDRAIL
+  # 5. GUARDRAILS
   # =========================================================================
+
+  # One console page listing every resource tagged Project=prca-calendar:
+  # Resource Groups & Tag Editor → Saved resource groups → prca-calendar.
+  ProjectResourceGroup:
+    Type: AWS::ResourceGroups::Group
+    Properties:
+      Name: prca-calendar
+      Description: Everything that belongs to the PRCA calendar project.
+      ResourceQuery:
+        Type: TAG_FILTERS_1_0
+        Query:
+          ResourceTypeFilters: [AWS::AllSupported]
+          TagFilters:
+            - Key: Project
+              Values: [prca-calendar]
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
 
   # Emails you at 80% of the monthly budget, and if AWS forecasts going over it.
   MonthlyBudget:
     Type: AWS::Budgets::Budget
     Properties:
+      ResourceTags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
       Budget:
         BudgetName: prca-calendar-monthly
         BudgetType: COST

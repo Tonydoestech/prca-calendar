@@ -1,5 +1,6 @@
 {
   "name": "prca-calendar-api",
+  "version": "1.0.0",
   "private": true,
   "description": "Lambda that loads and saves PRCA calendars. The AWS SDK is built into the Lambda runtime, so it is only a dev dependency here (for local tests).",
   "type": "module",
