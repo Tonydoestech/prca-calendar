@@ -13,6 +13,14 @@ Parameters:
     Type: String
     Default: main
     Description: Only workflows running on this branch can deploy.
+  GitHubOwnerId:
+    Type: String
+    Default: "211047417"
+    Description: Numeric ID of the GitHub account (newer repos put it in the sign-in subject).
+  GitHubRepoId:
+    Type: String
+    Default: "1482440840"
+    Description: Numeric ID of the repo (newer repos put it in the sign-in subject).
   AppStackName:
     Type: String
     Default: prca-calendar
@@ -59,7 +67,15 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/${Branch}"
+                # GitHub sends one of these, depending on the repo's age:
+                #   repo:Owner/repo:ref:refs/heads/main
+                #   repo:Owner@<owner id>/repo@<repo id>:ref:refs/heads/main
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubRepo}:ref:refs/heads/${Branch}"
+                  - !Sub
+                    - "repo:${Owner}@${GitHubOwnerId}/${Repo}@${GitHubRepoId}:ref:refs/heads/${Branch}"
+                    - Owner: !Select [0, !Split ["/", !Ref GitHubRepo]]
+                      Repo: !Select [1, !Split ["/", !Ref GitHubRepo]]
       Policies:
         - PolicyName: deploy-prca-calendar
           PolicyDocument:
