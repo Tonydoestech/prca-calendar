@@ -136,6 +136,14 @@ input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-rad
 .erow .r1 .lbl{grid-column:1/-1;font-weight:500}
 .erow .r2{display:grid;grid-template-columns:14px repeat(3,minmax(0,1fr));gap:6px;align-items:center}
 .erow .r3{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:end}
+.erow .r3b{display:flex;gap:6px}
+.erow.mini{width:100%;box-sizing:border-box;align-self:stretch;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 9px;font-size:13px;cursor:pointer}
+.erow.mini:hover{border-color:var(--accent)}
+.erow.mini:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.erow.mini .dt{font-variant-numeric:tabular-nums;color:var(--muted);font-size:12px;min-width:64px}
+.erow.mini .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.erow.mini .who{font-weight:700}
+.erow.mini .go{color:var(--muted);font-size:12px;text-decoration:underline}
 .erow .r4{display:flex;gap:6px;align-items:center;justify-content:space-between}
 .erow .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted)}
 .chip{width:12px;height:12px;border-radius:3px;border:1px solid var(--line);flex:none;display:inline-block}
@@ -180,7 +188,6 @@ input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-rad
 #gate p{margin:0;color:var(--muted);line-height:1.5}
 #gate .btn{justify-content:center;font-size:15px;padding:10px 14px;gap:10px}
 #gate .g-logo{width:18px;height:18px;margin-right:8px;vertical-align:-6px;background:#fff;border-radius:50%;padding:3px;box-sizing:content-box}
-#gate .linkbtn{background:none;border:0;color:var(--muted);font:inherit;font-size:14px;text-decoration:underline;cursor:pointer;padding:4px}
 .viewonly-bar{background:#f2f3f6;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;color:var(--muted);margin:10px 14px 0}
 body.viewonly #pane-events,body.viewonly #pane-title,body.viewonly #pane-setup{pointer-events:none;opacity:.55}
 body.viewonly #sheet-host td[data-date]{cursor:default}
@@ -311,8 +318,7 @@ body.viewonly #sheet-host td[data-date]{cursor:default}
 </main>
 <div id="export-stage" aria-hidden="true"></div>
 <div id="gate" hidden><div class="card"><h1>PRCA Calendar</h1><p id="gate-msg">Sign in with your PRCA Google account.</p>
-  <button class="btn primary" id="btn-signin" type="button"><svg class="g-logo" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.05l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>Sign in with Google</button>
-  <button class="linkbtn" id="btn-signin-email" type="button">Use email and password instead</button></div></div>
+  <button class="btn primary" id="btn-signin" type="button"><svg class="g-logo" viewBox="0 0 18 18" aria-hidden="true"><path fill="#4285F4" d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.72v2.26h2.92c1.7-1.57 2.68-3.88 2.68-6.62z"/><path fill="#34A853" d="M9 18c2.43 0 4.47-.8 5.96-2.18l-2.92-2.26c-.8.54-1.84.86-3.04.86-2.34 0-4.32-1.58-5.03-3.7H.96v2.33A9 9 0 0 0 9 18z"/><path fill="#FBBC05" d="M3.97 10.72A5.4 5.4 0 0 1 3.68 9c0-.6.1-1.18.29-1.72V4.95H.96A9 9 0 0 0 0 9c0 1.45.35 2.83.96 4.05l3.01-2.33z"/><path fill="#EA4335" d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.58A9 9 0 0 0 .96 4.95l3.01 2.33C4.68 5.16 6.66 3.58 9 3.58z"/></svg>Sign in with Google</button></div></div>
 <div class="toast" id="toast" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -408,6 +414,9 @@ const rollDay=s=>validISO(s)?iso(add(D(s),364)):s;
 /* ================= store ================= */
 let cals={},saved={},deleted=new Set(),cur="",readOnly=false,etags={},who={email:"",groups:[],rules:{}};
 let activeMonth=0,selDate="",flashId="",lastC=null,calAction=null;
+// The one event open for editing. While it is open the list keeps its order (pinOrder), so
+// changing its date doesn't move it; clicking Done puts it in date order.
+let openId="",pinOrder=null,newLast=false; // newLast: a just-added event goes at the bottom, next to "+ Add"
 
 function normCal(c){
   const o={id:String(c.id),name:String(c.name||"Untitled"),kind:c.kind==="campus"?"campus":"master",masterId:String(c.masterId||""),
@@ -511,7 +520,7 @@ function warnings(E,c,tight){
     :`<div class="okline">Ready to print. No problems found.</div>`;}
 document.getElementById("warnings").addEventListener("click",ev=>{const b=ev.target.closest("[data-goto]");if(!b)return;const id=b.dataset.goto;
   const E=eff(),hit=E.events.find(x=>x.e.id===id);if(!hit)return;const ms=monthsOf(E.s),e=hit.e;
-  const i=validISO(e.start)?ms.findIndex(m=>e.start.startsWith(m.key)):-1;activeMonth=i>=0?i:"other";hlId=id;showTab("events");renderEvents();renderSheet();
+  const i=validISO(e.start)?ms.findIndex(m=>e.start.startsWith(m.key)):-1;activeMonth=i>=0?i:"other";hlId=id;closeEvent();if(hit.src!=="master"||cal().kind!=="campus")openId=id;showTab("events");renderEvents();renderSheet();
   const r=document.querySelector(`#month-editor [data-id="${id}"],#month-editor [data-mid="${id}"]`);if(r){r.scrollIntoView({block:"center",behavior:"smooth"});const f=r.querySelector(".lbl");if(f)f.focus({preventScroll:true});}
   if(hit.src==="master"&&cal().kind==="campus")toast("This event belongs to the master calendar. Open the master to change it.");});
 
@@ -532,8 +541,14 @@ function rowHTML(e){const s=eff().s,chip=e.type==="note"?"transparent":s.legend[
     <select data-k="who" aria-label="Applies to">${Object.entries(WHO).map(([k,v])=>`<option value="${k}"${e.who===k?" selected":""}>${v}</option>`).join("")}</select>
     <select data-k="term" aria-label="Term end">${Object.entries(TERMS).map(([k,v])=>`<option value="${k}"${e.term===k?" selected":""}>${v}</option>`).join("")}</select></div>
    <div class="r3"><label class="f">Next year, this lands on<select data-k="repeat">${opts.map(([k,v])=>`<option value="${k}"${rule===k?" selected":""}>${esc(v)}</option>`).join("")}</select></label>
-    <button class="btn sm pill-del" type="button" data-act="del">Delete</button></div>
+    <span class="r3b"><button class="btn sm pill-del" type="button" data-act="del">Delete</button><button class="btn sm primary" type="button" data-act="done">Done</button></span></div>
    <label class="chk"><input type="checkbox" data-k="showDate"${e.showDate!==false?" checked":""}> Show the date on the calendar</label></div>`;}
+function shortDate(e){if(!validISO(e.start))return"No date";const s=D(e.start),t=D(evEnd(e)),m=d=>MONTHS[d.getUTCMonth()].slice(0,3);
+  return s.getTime()===t.getTime()?`${m(s)} ${s.getUTCDate()}`:s.getUTCMonth()===t.getUTCMonth()?`${m(s)} ${s.getUTCDate()}–${t.getUTCDate()}`:`${m(s)} ${s.getUTCDate()} – ${m(t)} ${t.getUTCDate()}`;}
+function evMiniHTML(e){const s=eff().s,chip=e.type==="note"?"#c3cedb":s.legend[e.type].color,chipCSS=e.type==="note"?"background:transparent":fillCSS(s.legend[e.type]);
+  const tag=e.who&&e.who!=="all"?` <b class="who">(${esc(WHO[e.who]||"")})</b>`:"";
+  return `<div class="erow mini" data-id="${e.id}" role="button" tabindex="0" aria-label="Edit ${esc(e.label||"event")}" style="border-left-color:${chip}">
+   <span class="dt">${shortDate(e)}</span><span class="t">${e.type==="note"?"":`<span class="chip" style="${chipCSS}"></span> `}${esc(e.label||"(no text yet)")}${tag}</span><span class="go">Edit</span></div>`;}
 function mrowHTML(e,hidden){const s=eff().s,chipCSS=e.type==="note"?"background:transparent":fillCSS(s.legend[e.type]);
   return `<div class="mrow${hidden?" off":""}" data-mid="${e.id}"><span class="dt">${dateText({...e,showDate:true})}</span>
    <span class="t"><span class="chip" style="${chipCSS}"></span> ${esc(e.label||"(no text)")}</span>
@@ -544,15 +559,23 @@ function renderEvents(){
     +`<button type="button" data-i="other" aria-pressed="${activeMonth==="other"}">Other dates</button>`;
   const box=document.getElementById("month-editor"),a=ms[0].key+"-01",lm=ms[ms.length-1],b=iso(new Date(Date.UTC(lm.y,lm.m+1,0)));
   let head,own,mst=[],addDate="";
+  const byDate=(x,y)=>x.start<y.start?-1:x.start>y.start?1:0;
   if(activeMonth==="other"){own=c.events.filter(e=>!validISO(e.start)||e.start<a||e.start>b);
     head=`<div class="mhead"><b>Outside ${yearLabel(s)}</b><span>${own.length} event${own.length===1?"":"s"}</span></div><p class="note">These won't print.</p>`;}
   else{const mo=ms[activeMonth];own=c.events.filter(e=>validISO(e.start)&&e.start.startsWith(mo.key)).sort((x,y)=>x.start<y.start?-1:x.start>y.start?1:0);
     if(c.kind==="campus"&&E.masterAll)mst=E.masterAll.filter(e=>validISO(e.start)&&e.start.startsWith(mo.key)).sort((x,y)=>x.start<y.start?-1:x.start>y.start?1:0);
     head=`<div class="mhead"><b>${MONTHS[mo.m]} ${mo.y}</b><span data-mc="${mo.key}"></span></div>`;addDate=selDate&&selDate.startsWith(mo.key)?selDate:mo.key+"-01";}
+  // Keep the open event in this list, in the same spot, until Done.
+  const oe=openId&&c.events.find(e=>e.id===openId);
+  if(!oe){openId="";pinOrder=null;}
+  else{if(!own.includes(oe))own.push(oe);
+    if(pinOrder){const at=id=>{const i=pinOrder.indexOf(id);return i<0?1e9:i;};own.sort((x,y)=>at(x.id)-at(y.id)||byDate(x,y));}
+    else{pinOrder=own.map(e=>e.id);if(newLast){pinOrder=[...pinOrder.filter(x=>x!==openId),openId];own.sort((x,y)=>pinOrder.indexOf(x.id)-pinOrder.indexOf(y.id));}}
+    newLast=false;}
   let body="";
   if(mst.length)body+=`<div class="grouphead">From ${esc(masterOf(c).name)}</div><div class="sec">${mst.map(e=>mrowHTML(e,c.hidden.includes(e.id))).join("")}</div>`;
   if(c.kind==="campus"&&activeMonth!=="other")body+=`<div class="grouphead">${esc(c.name)} only</div>`;
-  body+=`<div class="sec" style="margin-top:8px">${own.length?own.map(rowHTML).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
+  body+=`<div class="sec" style="margin-top:8px">${own.length?own.map(e=>e.id===openId?rowHTML(e):evMiniHTML(e)).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
   box.innerHTML=head+body+(activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}" style="margin-top:10px">+ Add ${c.kind==="campus"?"campus ":""}event</button>`);
   if(lastC)monthCounts(lastC);
   if(flashId){hlId=flashId;const el=box.querySelector(`[data-id="${flashId}"] .lbl`);if(el){el.focus();el.scrollIntoView({block:"nearest"});}flashId="";}
@@ -574,11 +597,21 @@ document.getElementById("month-editor").addEventListener("pointerdown",ev=>{cons
 function monthCounts(c){document.querySelectorAll("[data-mc]").forEach(el=>{const n=c.perMonth[el.dataset.mc];if(n)el.textContent=`${n.MS} school days MS · ${n.HS} HS`;});
   document.querySelectorAll(".ev").forEach(ev=>ev.classList.toggle("active",+ev.dataset.mi===activeMonth));}
 function addEvent(date){if(!canEditCal(cal())){toast(`${cal().name} is view only for you.`);return;}const e={id:newId(),start:date,end:"",label:"",type:"note",who:"all",term:"",showDate:true,repeat:"weeks52"};
-  cal().events.push(e);flashId=e.id;selDate=date;const i=monthsOf(eff().s).findIndex(m=>date.startsWith(m.key));if(i>=0)activeMonth=i;showTab("events");changed(true);}
-document.getElementById("month-tabs").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;activeMonth=b.dataset.i==="other"?"other":+b.dataset.i;renderEvents();renderSheet();});
+  closeEvent();cal().events.push(e);openId=e.id;newLast=true;flashId=e.id;selDate=date;const i=monthsOf(eff().s).findIndex(m=>date.startsWith(m.key));if(i>=0)activeMonth=i;showTab("events");changed(true);}
+// Collapse the open event (no redraw). Returns its id.
+function closeEvent(){const id=openId;openId="";pinOrder=null;return id;}
+function openEvent(id){closeEvent();openId=id;flashId=id;hlId=id;renderEvents();applyHL();}
+// Done: collapse, jump to the event's month, and let the list sort by date.
+function doneEvent(){const id=closeEvent(),e=cal().events.find(x=>x.id===id);
+  if(e){const i=validISO(e.start)?monthsOf(eff().s).findIndex(m=>e.start.startsWith(m.key)):-1;activeMonth=i>=0?i:"other";hlId=id;}
+  renderEvents();renderSheet();
+  const r=id&&document.querySelector(`#month-editor [data-id="${id}"]`);if(r){r.focus({preventScroll:true});r.scrollIntoView({block:"nearest"});}}
+document.getElementById("month-tabs").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;closeEvent();activeMonth=b.dataset.i==="other"?"other":+b.dataset.i;renderEvents();renderSheet();});
 const me=document.getElementById("month-editor");
-me.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");if(!b)return;
+me.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");
+  if(!b){const m=ev.target.closest(".erow.mini");if(m)openEvent(m.dataset.id);return;}
   if(b.dataset.act==="add")addEvent(b.dataset.date);
+  if(b.dataset.act==="done"){doneEvent();return;}
   const row=b.closest(".erow");
   if(b.dataset.act==="del"){me.querySelectorAll(".confirm").forEach(n=>n.remove());const e=cal().events.find(x=>x.id===row.dataset.id);
     const box=document.createElement("div");box.className="confirm";box.setAttribute("role","alertdialog");
@@ -586,20 +619,26 @@ me.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");if(!b)r
     box.querySelector("b").textContent=`“${(e&&e.label.trim())||"this event"}”${e&&validISO(e.start)?" ("+usDate(e.start)+(e.end&&e.end>e.start?" – "+usDate(e.end):"")+")":""}`;
     row.appendChild(box);box.querySelector("[data-act=del-no]").focus();}
   if(b.dataset.act==="del-no"){b.closest(".confirm").remove();}
-  if(b.dataset.act==="del-yes"){const c=cal(),id=row.dataset.id,idx=c.events.findIndex(x=>x.id===id),e=c.events[idx];c.events=c.events.filter(x=>x.id!==id);if(hlId===id)hlId="";changed(true);
+  if(b.dataset.act==="del-yes"){const c=cal(),id=row.dataset.id,idx=c.events.findIndex(x=>x.id===id),e=c.events[idx];c.events=c.events.filter(x=>x.id!==id);if(hlId===id)hlId="";if(openId===id)closeEvent();changed(true);
     toast(`Deleted “${(e&&e.label)||"event"}”.`,{label:"Undo",run:()=>{if(!cals[c.id]||!e)return;cals[c.id].events.splice(Math.min(idx,cals[c.id].events.length),0,e);if(cur===c.id){hlId=e.id;}changed(true);toast(`Restored “${e.label||"event"}”.`);}});}});
 me.addEventListener("change",ev=>{
   const t=ev.target.closest("[data-act=toggle]");if(t){const id=t.closest(".mrow").dataset.mid,c=cal();
     c.hidden=t.checked?c.hidden.filter(x=>x!==id):[...new Set([...c.hidden,id])];changed(true);return;}
   if(!ev.target.matches("input[type=text]"))onField(ev,["start","type"].includes(ev.target.dataset.k));});
+me.addEventListener("keydown",ev=>{const m=ev.target.closest(".erow.mini");if(m&&ev.target===m&&(ev.key==="Enter"||ev.key===" ")){ev.preventDefault();openEvent(m.dataset.id);}
+  if(ev.key==="Enter"&&openId&&ev.target.matches(".erow:not(.mini) input[type=text]")){ev.preventDefault();doneEvent();}});
 me.addEventListener("input",ev=>{if(ev.target.matches("input[type=text]"))onField(ev,false);});
 function onField(ev,structural){const inp=ev.target.closest("[data-k]");if(!inp)return;const row=inp.closest(".erow");if(!row)return;
   const e=cal().events.find(x=>x.id===row.dataset.id);if(!e)return;const k=inp.dataset.k;e[k]=inp.type==="checkbox"?inp.checked:inp.value;
-  if(k==="start"&&validISO(e.start)){if(!ruleOptions(e.start).some(o=>o[0]===e.repeat))e.repeat=guessRule(e);
-    const i=monthsOf(eff().s).findIndex(m=>e.start.startsWith(m.key));if(i!==activeMonth){activeMonth=i>=0?i:"other";}flashId=e.id;}
+  if(k==="start"&&validISO(e.start)&&!ruleOptions(e.start).some(o=>o[0]===e.repeat))e.repeat=guessRule(e);
+  if(e.id===openId){ // stay put while editing: refresh only this card's bits, not the list
+    if(k==="start"&&validISO(e.start)){const sel=row.querySelector("[data-k=repeat]");sel.innerHTML=ruleOptions(e.start).map(([v,t])=>`<option value="${v}"${e.repeat===v?" selected":""}>${esc(t)}</option>`).join("");}
+    if(k==="type"){const L=eff().s.legend[e.type];row.querySelector(".chip").setAttribute("style",e.type==="note"?"background:transparent":fillCSS(L));row.style.borderLeftColor=e.type==="note"?"#c3cedb":L.color;}
+    changed(false);hlId=e.id;applyHL();return;}
+  if(k==="start"&&validISO(e.start)){const i=monthsOf(eff().s).findIndex(m=>e.start.startsWith(m.key));if(i!==activeMonth){activeMonth=i>=0?i:"other";}flashId=e.id;}
   changed(structural);}
 document.getElementById("sheet-host").addEventListener("click",ev=>{const d=ev.target.closest("[data-date]");if(d){addEvent(d.dataset.date);return;}
-  const ln=ev.target.closest(".row[data-eid]");if(ln){const id=ln.dataset.eid,mi=+ln.closest("[data-mi]").dataset.mi;hlId=id;activeMonth=mi;showTab("events");renderEvents();renderSheet();
+  const ln=ev.target.closest(".row[data-eid]");if(ln){const id=ln.dataset.eid,mi=+ln.closest("[data-mi]").dataset.mi;hlId=id;activeMonth=mi;closeEvent();if(cal().events.some(x=>x.id===id))openId=id;showTab("events");renderEvents();renderSheet();
     const r=document.querySelector(`#month-editor [data-id="${id}"],#month-editor [data-mid="${id}"]`);if(r){r.scrollIntoView({block:"center",behavior:"smooth"});const f=r.querySelector(".lbl");if(f)f.focus({preventScroll:true});}return;}
   const m=ev.target.closest("[data-mi]");if(m){activeMonth=+m.dataset.mi;showTab("events");renderEvents();renderSheet();}});
 
@@ -666,7 +705,7 @@ function renderCals(){
 function syncNewForm(){const k=document.getElementById("n-kind").value;document.getElementById("n-master-w").hidden=k!=="campus";document.getElementById("n-year-w").hidden=k==="campus";}
 document.getElementById("n-kind").addEventListener("change",syncNewForm);
 function uniqueId(base){let id=slug(base),n=2;while(cals[id])id=slug(base)+"-"+n++;return id;}
-function open(id){cur=id;activeMonth=0;selDate="";fill();renderEvents();renderSheet();renderCals();applyAccess();}
+function open(id){cur=id;closeEvent();activeMonth=0;selDate="";fill();renderEvents();renderSheet();renderCals();applyAccess();}
 document.getElementById("cal-pick").addEventListener("change",ev=>open(ev.target.value));
 document.getElementById("cal-list").addEventListener("click",ev=>{const b=ev.target.closest("[data-ca]");if(!b)return;const id=b.closest("[data-cid]").dataset.cid,c=cals[id],act=b.dataset.ca;
   if(act==="open")open(id);
@@ -828,7 +867,6 @@ function signOut(){store.del("prca-id-token");store.del("prca-refresh-token");
 let gateMsg="";
 function showGate(msg){const g=document.getElementById("gate");g.hidden=false;if(msg||gateMsg)document.getElementById("gate-msg").textContent=msg||gateMsg;}
 document.getElementById("btn-signin").addEventListener("click",()=>signIn("Google"));
-document.getElementById("btn-signin-email").addEventListener("click",()=>signIn("COGNITO"));
 document.getElementById("btn-signout").addEventListener("click",signOut);
 async function api(method,path,body,headers={}){
   const t=await idToken();if(!t){showGate("Your sign-in expired. Sign in again to keep working; your unsaved edits are kept.");throw Object.assign(new Error("signin"),{status:401});}

@@ -39,7 +39,7 @@ Editor's browser ──► CloudFront ──► S3 site bucket (page files, priv
 | `grammar-editors` | Calendars named "Grammar…" | `name:grammar` |
 
 **The list:** only people you add as Cognito users (with a group) can get in. They sign in
-with **Sign in with Google** using that same school email; a pre sign-up check turns away any
+with **Sign in with Google** (the only way in; no passwords) using that same school email; a pre sign-up check turns away any
 other Google account, and the API refuses anyone whose listed user is missing or disabled.
 
 Everyone on the list can view and print every calendar. The page greys out editing on

@@ -354,8 +354,8 @@ Resources:
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, email, profile]
-      # Google for everyone; COGNITO keeps email + password as a backup way in.
-      SupportedIdentityProviders: [Google, COGNITO]
+      # Google only: no passwords on this site.
+      SupportedIdentityProviders: [Google]
       CallbackURLs:
         - !Sub "https://${Distribution.DomainName}/"
       LogoutURLs:
