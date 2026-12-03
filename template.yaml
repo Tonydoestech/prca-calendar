@@ -1,0 +1,423 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  PRCA academic calendar builder. A private site behind Cognito sign-in:
+  CloudFront serves the page, API Gateway + Lambda load and save calendars,
+  and calendar data lives in its own private, versioned S3 bucket.
+
+# ---------------------------------------------------------------------------
+# Parameters: the few values you choose at deploy time (sam deploy --guided).
+# ---------------------------------------------------------------------------
+Parameters:
+  CognitoDomainPrefix:
+    Type: String
+    Default: prca-calendar
+    AllowedPattern: "^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$"
+    Description: >
+      First part of the sign-in page address
+      (https://<prefix>.auth.<region>.amazoncognito.com). Must be unique in the region;
+      if deploy says it's taken, try prca-calendar-<something>.
+  AlertEmail:
+    Type: String
+    Description: Email that gets the monthly budget alert.
+  MonthlyBudgetUsd:
+    Type: Number
+    Default: 5
+    Description: Budget alert threshold in US dollars per month.
+  LambdaConcurrencyCap:
+    Type: Number
+    Default: 2
+    MinValue: 0
+    MaxValue: 10
+    Description: >
+      Most copies of the API function that can run at once (4 editors need 1-2).
+      Set 0 only if deploy fails with "unreserved concurrency" on a brand-new
+      account; the API throttle below still applies.
+
+Conditions:
+  CapConcurrency: !Not [!Equals [!Ref LambdaConcurrencyCap, 0]]
+
+Resources:
+  # =========================================================================
+  # 1. STORAGE
+  # =========================================================================
+
+  # Page files (index.html, config.js). Never public: only CloudFront can read it.
+  SiteBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  # Lets CloudFront (and only this distribution) read the page files.
+  SiteBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref SiteBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowCloudFrontReadOnly
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt SiteBucket.Arn
+              - !Sub "${SiteBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # Calendar data: one JSON file per calendar. Only the Lambda can read or write it.
+  # Versioning keeps every earlier save (undo a bad save from the S3 console).
+  # Retain = deleting the stack never deletes your calendars.
+  DataBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      VersioningConfiguration:
+        Status: Enabled
+      LifecycleConfiguration:
+        Rules:
+          - Id: ExpireOldVersionsAfterAYear
+            Status: Enabled
+            NoncurrentVersionExpiration:
+              NoncurrentDays: 365
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  # Refuse any request to the data bucket that isn't encrypted in transit (HTTPS).
+  DataBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref DataBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt DataBucket.Arn
+              - !Sub "${DataBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+  # =========================================================================
+  # 2. WEBSITE (CloudFront)
+  # =========================================================================
+
+  # Origin Access Control: CloudFront signs its requests to S3, so the bucket can stay private.
+  SiteOriginAccessControl:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${AWS::StackName}-site-oac"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  # HTTPS address for the page. The page then calls the API directly (see HttpApi CORS).
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Comment: PRCA calendar builder
+        Enabled: true
+        DefaultRootObject: index.html
+        HttpVersion: http2and3
+        PriceClass: PriceClass_100   # US/Canada/Europe edge locations only: cheapest
+        Origins:
+          - Id: site
+            DomainName: !GetAtt SiteBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt SiteOriginAccessControl.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: site
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6          # AWS managed: CachingOptimized
+          ResponseHeadersPolicyId: 67f7725c-6f97-4210-82d7-5512b31e9d03 # AWS managed: SecurityHeadersPolicy
+
+  # =========================================================================
+  # 3. SIGN-IN (Cognito)
+  # =========================================================================
+
+  # The user directory. Only an admin can create users (no self sign-up).
+  # Retain = deleting the stack never deletes the four accounts.
+  UserPool:
+    Type: AWS::Cognito::UserPool
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      UserPoolName: prca-calendar-users
+      UsernameAttributes: [email]
+      AutoVerifiedAttributes: [email]
+      AdminCreateUserConfig:
+        AllowAdminCreateUserOnly: true
+        InviteMessageTemplate:
+          EmailSubject: Your PRCA Calendar account
+          EmailMessage: "You've been added to the PRCA Calendar. Sign in with {username} and this temporary password: {####}  You'll choose your own password the first time you sign in."
+      AccountRecoverySetting:
+        RecoveryMechanisms:
+          - Name: verified_email
+            Priority: 1
+      Policies:
+        PasswordPolicy:
+          MinimumLength: 10
+          RequireLowercase: true
+          RequireUppercase: true
+          RequireNumbers: true
+          RequireSymbols: false
+          TemporaryPasswordValidityDays: 7
+
+  # The sign-in page address: https://<prefix>.auth.<region>.amazoncognito.com
+  UserPoolDomain:
+    Type: AWS::Cognito::UserPoolDomain
+    Properties:
+      Domain: !Ref CognitoDomainPrefix
+      UserPoolId: !Ref UserPool
+
+  # The calendar page's "app" in Cognito. Public client (no secret) using the
+  # authorization-code flow with PKCE, the recommended flow for browser apps.
+  UserPoolClient:
+    Type: AWS::Cognito::UserPoolClient
+    Properties:
+      ClientName: prca-calendar-web
+      UserPoolId: !Ref UserPool
+      GenerateSecret: false
+      AllowedOAuthFlowsUserPoolClient: true
+      AllowedOAuthFlows: [code]
+      AllowedOAuthScopes: [openid, email, profile]
+      SupportedIdentityProviders: [COGNITO]
+      CallbackURLs:
+        - !Sub "https://${Distribution.DomainName}/"
+      LogoutURLs:
+        - !Sub "https://${Distribution.DomainName}/"
+      ExplicitAuthFlows:
+        - ALLOW_REFRESH_TOKEN_AUTH
+        - ALLOW_USER_SRP_AUTH
+      PreventUserExistenceErrors: ENABLED
+      IdTokenValidity: 60
+      AccessTokenValidity: 60
+      RefreshTokenValidity: 30
+      TokenValidityUnits:
+        IdToken: minutes
+        AccessToken: minutes
+        RefreshToken: days
+
+  # Groups decide who can save which calendar (rules are in the function's EDIT_RULES).
+  AdminsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: admins
+      Description: Can edit every calendar.
+      UserPoolId: !Ref UserPool
+  MasterEditorsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: master-editors
+      Description: Edits the master calendars and Upper School.
+      UserPoolId: !Ref UserPool
+  SouthEditorsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: south-editors
+      Description: Edits South Campus calendars.
+      UserPoolId: !Ref UserPool
+  GrammarEditorsGroup:
+    Type: AWS::Cognito::UserPoolGroup
+    Properties:
+      GroupName: grammar-editors
+      Description: Edits Grammar Campus calendars.
+      UserPoolId: !Ref UserPool
+
+  # =========================================================================
+  # 4. API (API Gateway + Lambda)
+  # =========================================================================
+
+  # HTTP API. Every route requires a valid Cognito sign-in token (DefaultAuthorizer),
+  # so requests without one are rejected before the Lambda runs.
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        DefaultAuthorizer: CognitoAuth
+        Authorizers:
+          CognitoAuth:
+            IdentitySource: $request.header.Authorization
+            JwtConfiguration:
+              issuer: !Sub "https://cognito-idp.${AWS::Region}.amazonaws.com/${UserPool}"
+              audience:
+                - !Ref UserPoolClient
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub "https://${Distribution.DomainName}"
+        AllowHeaders: [authorization, content-type, if-match]
+        AllowMethods: [GET, PUT, DELETE, OPTIONS]
+        MaxAge: 600
+      # COST + ABUSE GUARD: at most 2 requests a second (bursts of 5) across the API.
+      # Four editors never come close; a runaway script or attacker gets HTTP 429
+      # instead of running up Lambda charges.
+      DefaultRouteSettings:
+        ThrottlingBurstLimit: 5
+        ThrottlingRateLimit: 2
+
+  # The only code that reads or writes calendar data.
+  CalendarApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: prca-calendar-api
+      Description: Loads and saves PRCA calendars; checks the editor's group before any save.
+      CodeUri: api/
+      Handler: index.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 256
+      Timeout: 5                     # a save takes well under a second; stop anything stuck
+      # COST GUARD: no more than this many copies run at once, whatever happens upstream.
+      ReservedConcurrentExecutions: !If [CapConcurrency, !Ref LambdaConcurrencyCap, !Ref AWS::NoValue]
+      Environment:
+        Variables:
+          DATA_BUCKET: !Ref DataBucket
+          # Which group may save which calendars. "*" = all. "kind:master" = master calendars.
+          # "name:upper" = any calendar whose name contains "upper" (not case-sensitive).
+          EDIT_RULES: '{"admins":["*"],"master-editors":["kind:master","name:upper"],"south-editors":["name:south"],"grammar-editors":["name:grammar"]}'
+      # Least privilege: this function can touch the data bucket and nothing else.
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [s3:GetObject, s3:PutObject, s3:DeleteObject]
+              Resource: !Sub "${DataBucket.Arn}/*"
+            - Effect: Allow
+              Action: s3:ListBucket
+              Resource: !GetAtt DataBucket.Arn
+      Events:
+        Me:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /api/me
+        ListCalendars:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: GET
+            Path: /api/calendars
+        SaveCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: PUT
+            Path: /api/calendars/{id}
+        DeleteCalendar:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Method: DELETE
+            Path: /api/calendars/{id}
+
+  # Keep the function's logs for 30 days instead of forever.
+  CalendarApiLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/prca-calendar-api
+      RetentionInDays: 30
+
+  # =========================================================================
+  # 5. GUARDRAIL
+  # =========================================================================
+
+  # Emails you at 80% of the monthly budget, and if AWS forecasts going over it.
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: prca-calendar-monthly
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUsd
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+# ---------------------------------------------------------------------------
+# Outputs: printed after deploy. The Export names let the GitHub deploy role
+# (bootstrap/github-oidc.yaml) and the workflow find these without copy-paste.
+# ---------------------------------------------------------------------------
+Outputs:
+  SiteUrl:
+    Description: Open this to use the calendar.
+    Value: !Sub "https://${Distribution.DomainName}/"
+  DistributionId:
+    Value: !Ref Distribution
+    Export:
+      Name: !Sub "${AWS::StackName}-DistributionId"
+  SiteBucketName:
+    Value: !Ref SiteBucket
+    Export:
+      Name: !Sub "${AWS::StackName}-SiteBucketName"
+  DataBucketName:
+    Description: Upload data-seed/ here once (aws s3 cp ... --recursive).
+    Value: !Ref DataBucket
+  FunctionName:
+    Value: !Ref CalendarApiFunction
+    Export:
+      Name: !Sub "${AWS::StackName}-FunctionName"
+  ApiUrl:
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  UserPoolId:
+    Description: Needed when adding users (aws cognito-idp admin-create-user).
+    Value: !Ref UserPool
+  UserPoolClientId:
+    Value: !Ref UserPoolClient
+  CognitoDomain:
+    Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"

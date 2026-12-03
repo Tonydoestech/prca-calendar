@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Lets GitHub Actions in Tonydoestech/prca-calendar deploy the calendar site,
+  with no AWS keys stored in GitHub. Deploy this ONCE, after the main
+  prca-calendar stack exists (it reads that stack's exported names).
+
+Parameters:
+  GitHubRepo:
+    Type: String
+    Default: Tonydoestech/prca-calendar
+    Description: owner/repo allowed to use this role.
+  Branch:
+    Type: String
+    Default: main
+    Description: Only workflows running on this branch can deploy.
+  AppStackName:
+    Type: String
+    Default: prca-calendar
+    Description: Name of the main stack (template.yaml).
+  CreateOidcProvider:
+    Type: String
+    Default: "true"
+    AllowedValues: ["true", "false"]
+    Description: >
+      An AWS account can have only one GitHub OIDC provider. Use "false" if you
+      already created one for another project.
+
+Conditions:
+  MakeProvider: !Equals [!Ref CreateOidcProvider, "true"]
+
+Resources:
+  # Tells AWS to trust sign-in tokens that GitHub Actions issues.
+  GitHubOidcProvider:
+    Type: AWS::IAM::OIDCProvider
+    Condition: MakeProvider
+    Properties:
+      Url: https://token.actions.githubusercontent.com
+      ClientIdList: [sts.amazonaws.com]
+      ThumbprintList: [6938fd4d98bab03faadb97b34396831e3780aea1]
+
+  # The role a workflow run becomes. The trust policy is the lock: only this repo,
+  # only this branch. The permissions are the fence: site files, the API code,
+  # and a CloudFront refresh. It cannot read or change calendar data.
+  DeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: github-deploy-prca-calendar
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Federated: !If
+                - MakeProvider
+                - !Ref GitHubOidcProvider
+                - !Sub "arn:aws:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub: !Sub "repo:${GitHubRepo}:ref:refs/heads/${Branch}"
+      Policies:
+        - PolicyName: deploy-prca-calendar
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: ReadStackOutputs
+                Effect: Allow
+                Action: cloudformation:DescribeStacks
+                Resource: !Sub "arn:aws:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AppStackName}/*"
+              - Sid: ListSiteBucket
+                Effect: Allow
+                Action: s3:ListBucket
+                Resource:
+                  Fn::Sub:
+                    - "arn:aws:s3:::${Bucket}"
+                    - Bucket:
+                        Fn::ImportValue: !Sub "${AppStackName}-SiteBucketName"
+              - Sid: WriteSiteFiles
+                Effect: Allow
+                Action: [s3:PutObject, s3:DeleteObject]
+                Resource:
+                  Fn::Sub:
+                    - "arn:aws:s3:::${Bucket}/*"
+                    - Bucket:
+                        Fn::ImportValue: !Sub "${AppStackName}-SiteBucketName"
+              - Sid: UpdateApiCode
+                Effect: Allow
+                Action: [lambda:UpdateFunctionCode, lambda:GetFunction, lambda:GetFunctionConfiguration]
+                Resource:
+                  Fn::Sub:
+                    - "arn:aws:lambda:${AWS::Region}:${AWS::AccountId}:function:${Fn}"
+                    - Fn:
+                        Fn::ImportValue: !Sub "${AppStackName}-FunctionName"
+              - Sid: RefreshCloudFront
+                Effect: Allow
+                Action: cloudfront:CreateInvalidation
+                Resource:
+                  Fn::Sub:
+                    - "arn:aws:cloudfront::${AWS::AccountId}:distribution/${Dist}"
+                    - Dist:
+                        Fn::ImportValue: !Sub "${AppStackName}-DistributionId"
+
+Outputs:
+  DeployRoleArn:
+    Description: Put this in the repo as the Actions variable AWS_DEPLOY_ROLE_ARN.
+    Value: !GetAtt DeployRole.Arn

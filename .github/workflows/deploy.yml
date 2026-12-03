@@ -1,0 +1,88 @@
+# Deploys the calendar page and API code whenever main changes.
+# Infrastructure (template.yaml) is NOT deployed here: you run `sam deploy` yourself
+# so you always review the change set first.
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "api/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+# id-token: write lets this workflow ask GitHub for an OIDC token, which AWS trades
+# for short-lived credentials of the deploy role. No AWS keys are stored in GitHub.
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-west-2
+  STACK_NAME: prca-calendar
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Test the API's permission rules
+        working-directory: api
+        run: |
+          npm install --no-audit --no-fund
+          npm test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Sign in to AWS as the deploy role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Read the stack's outputs
+        run: |
+          aws cloudformation describe-stacks --stack-name "$STACK_NAME" \
+            --query "Stacks[0].Outputs" --output json > outputs.json
+          out() { jq -r --arg k "$1" '.[] | select(.OutputKey==$k) | .OutputValue' outputs.json; }
+          {
+            echo "SITE_BUCKET=$(out SiteBucketName)"
+            echo "DIST_ID=$(out DistributionId)"
+            echo "FUNCTION=$(out FunctionName)"
+            echo "API_URL=$(out ApiUrl)"
+            echo "POOL_CLIENT=$(out UserPoolClientId)"
+            echo "COGNITO_DOMAIN=$(out CognitoDomain)"
+          } >> "$GITHUB_ENV"
+
+      - name: Write site/config.js (tells the page where the API and sign-in live)
+        run: |
+          cat > site/config.js <<EOF
+          window.PRCA_CONFIG = {
+            apiUrl: "${API_URL}",
+            userPoolClientId: "${POOL_CLIENT}",
+            cognitoDomain: "${COGNITO_DOMAIN}"
+          };
+          EOF
+
+      - name: Upload the page
+        run: aws s3 sync site/ "s3://${SITE_BUCKET}/" --delete --cache-control "no-cache"
+
+      - name: Update the API code
+        run: |
+          cd api
+          zip -q ../function.zip index.mjs package.json
+          cd ..
+          aws lambda update-function-code --function-name "$FUNCTION" --zip-file fileb://function.zip > /dev/null
+          aws lambda wait function-updated --function-name "$FUNCTION"
+
+      - name: Refresh CloudFront
+        run: aws cloudfront create-invalidation --distribution-id "$DIST_ID" --paths "/*" > /dev/null

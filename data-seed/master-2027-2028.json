@@ -1,0 +1,268 @@
+{
+ "id": "master-2027-2028",
+ "name": "PRCA Master",
+ "kind": "master",
+ "masterId": "",
+ "settings": {
+  "startMonth": "2027-08",
+  "monthCount": 10,
+  "firstDay": "2027-08-05",
+  "lastDay": "2028-05-18",
+  "countDivision": "MS",
+  "summaryIntro": "Instructional Minutes equivalent to",
+  "footer": "Master calendar",
+  "legendNote": "",
+  "title": "PRCA Academic Calendar",
+  "legend": {
+   "noschool": {
+    "label": "No School",
+    "color": "#16274A",
+    "pattern": "solid"
+   },
+   "half": {
+    "label": "Half Day",
+    "color": "#CA9117",
+    "pattern": "vlines"
+   },
+   "adjusted": {
+    "label": "Adjusted Schedule",
+    "color": "#CA9117",
+    "pattern": "hlines"
+   }
+  }
+ },
+ "overrides": {},
+ "hidden": [],
+ "events": [
+  {
+   "id": "a1",
+   "start": "2027-08-02",
+   "end": "2027-08-04",
+   "label": "",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "a3",
+   "start": "2027-08-05",
+   "end": "",
+   "label": "1st Semester Begins at 8:10 AM",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "s1",
+   "start": "2027-09-06",
+   "end": "",
+   "label": "No School - Labor Day",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "o1",
+   "start": "2027-10-01",
+   "end": "",
+   "label": "End of 1st Quarter",
+   "type": "note",
+   "who": "all",
+   "term": "quarter",
+   "showDate": true
+  },
+  {
+   "id": "o4",
+   "start": "2027-10-04",
+   "end": "2027-10-08",
+   "label": "No School - Fall Break",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "o5",
+   "start": "2027-10-25",
+   "end": "",
+   "label": "No School - Teacher In-Service",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "n1",
+   "start": "2027-11-24",
+   "end": "2027-11-26",
+   "label": "No School - Thanksgiving Break",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "d2",
+   "start": "2027-12-16",
+   "end": "",
+   "label": "End of Semester 1",
+   "type": "note",
+   "who": "all",
+   "term": "semester",
+   "showDate": true
+  },
+  {
+   "id": "d3",
+   "start": "2027-12-17",
+   "end": "",
+   "label": "No School - Teacher Work Day",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "d4",
+   "start": "2027-12-17",
+   "end": "2027-12-31",
+   "label": "No School - Christmas Holiday",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j1",
+   "start": "2028-01-03",
+   "end": "2028-01-04",
+   "label": "No School - Christmas Holiday",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j2",
+   "start": "2028-01-05",
+   "end": "",
+   "label": "2nd Semester Begins at 8:10 AM",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j3",
+   "start": "2028-01-17",
+   "end": "",
+   "label": "No School - MLK Day",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j4",
+   "start": "2028-01-28",
+   "end": "",
+   "label": "1/2 Day: Teacher In-Service",
+   "type": "half",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "j6",
+   "start": "2028-01-31",
+   "end": "",
+   "label": "No School - Teacher & Staff In-Service",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "f1",
+   "start": "2028-02-24",
+   "end": "2028-02-25",
+   "label": "No School - Rodeo Break",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "m1",
+   "start": "2028-03-10",
+   "end": "",
+   "label": "End of 3rd Quarter",
+   "type": "note",
+   "who": "all",
+   "term": "quarter",
+   "showDate": true
+  },
+  {
+   "id": "m2",
+   "start": "2028-03-13",
+   "end": "2028-03-17",
+   "label": "No School - Spring Break",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "p1",
+   "start": "2028-04-14",
+   "end": "",
+   "label": "No School - Good Friday",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "p2",
+   "start": "2028-04-16",
+   "end": "",
+   "label": "Easter Sunday",
+   "type": "note",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "p3",
+   "start": "2028-04-17",
+   "end": "",
+   "label": "No School - Teacher In-Service",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  },
+  {
+   "id": "y4",
+   "start": "2028-05-18",
+   "end": "",
+   "label": "End of Semester 2",
+   "type": "note",
+   "who": "all",
+   "term": "semester",
+   "showDate": true
+  },
+  {
+   "id": "y6",
+   "start": "2028-05-19",
+   "end": "",
+   "label": "No School - Teacher Work Day",
+   "type": "noschool",
+   "who": "all",
+   "term": "",
+   "showDate": true
+  }
+ ]
+}
