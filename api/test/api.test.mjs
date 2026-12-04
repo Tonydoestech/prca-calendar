@@ -212,3 +212,11 @@ test("pre sign-up lets listed Google accounts through and turns others away", as
   const admin = { triggerSource: "PreSignUp_AdminCreateUser", request: { userAttributes: {} } };
   assert.equal(await preSignUp(admin), admin);
 });
+
+test("Google sign-ins in Cognito's automatic _Google group still get their real groups", async () => {
+  const { handler } = googleSetup();
+  const me = json(await handler(ev("GET /api/me", { email: "kathy@prcak12.org", groups: ["us-west-2_qkSAXNmDV_Google"] })));
+  assert.deepEqual(me.groups, ["admins"]);
+  const res = await handler(ev("GET /api/me", { email: "pat@prcak12.org", groups: ["us-west-2_qkSAXNmDV_Google"] }));
+  assert.equal(res.statusCode, 403, "the automatic group alone gives no access");
+});

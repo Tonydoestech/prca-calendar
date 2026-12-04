@@ -109,7 +109,9 @@ export function makeHandler({
   // for a minute so a burst of saves doesn't call Cognito every time).
   const groupCache = new Map();
   async function groupsFor(claims, email) {
-    const fromToken = readGroups(claims);
+    // Only calendar groups count. Cognito also puts Google sign-ins in its own automatic
+    // group ("<pool id>_Google"), which must not stop the lookup below.
+    const fromToken = readGroups(claims).filter((g) => rules[g]);
     if (fromToken.length || !userPoolId || String(claims.email_verified) === "false") return fromToken;
     const hit = groupCache.get(email);
     if (hit && hit.until > Date.now()) return hit.groups;
