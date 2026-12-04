@@ -17,6 +17,18 @@ Parameters:
       First part of the sign-in page address
       (https://<prefix>.auth.<region>.amazoncognito.com). Must be unique in the region;
       if deploy says it's taken, try prca-calendar-<something>.
+  GoogleClientId:
+    Type: String
+    AllowedPattern: "^[0-9]+-[a-z0-9]+\\.apps\\.googleusercontent\\.com$"
+    ConstraintDescription: Looks like 1234-abcd.apps.googleusercontent.com
+    Description: >
+      Client ID of the "PRCA Calendar" OAuth client in the school's Google Cloud
+      project (Google Auth Platform → Clients).
+  GoogleClientSecret:
+    Type: String
+    NoEcho: true
+    MinLength: 1
+    Description: Client secret of that OAuth client. Hidden in the console; never put it in Git.
   AlertEmail:
     Type: String
     Description: Email that gets the monthly budget alert.
@@ -242,6 +254,9 @@ Resources:
         ManagedBy: CloudFormation
       UsernameAttributes: [email]
       AutoVerifiedAttributes: [email]
+      # Google sign-ins are checked against the list before Cognito makes an account.
+      LambdaConfig:
+        PreSignUp: !GetAtt PreSignUpFunction.Arn
       AdminCreateUserConfig:
         AllowAdminCreateUserOnly: true
         InviteMessageTemplate:
@@ -267,10 +282,71 @@ Resources:
       Domain: !Ref CognitoDomainPrefix
       UserPoolId: !Ref UserPool
 
+  # "Sign in with Google" using the school's Google accounts. The OAuth client is
+  # set to Internal in Google, so only @prcak12.org accounts can even try, and the
+  # pre sign-up check below still requires the email to be on the list.
+  GoogleIdentityProvider:
+    Type: AWS::Cognito::UserPoolIdentityProvider
+    Properties:
+      UserPoolId: !Ref UserPool
+      ProviderName: Google
+      ProviderType: Google
+      ProviderDetails:
+        client_id: !Ref GoogleClientId
+        client_secret: !Ref GoogleClientSecret
+        authorize_scopes: openid email profile
+      AttributeMapping:
+        email: email
+        email_verified: email_verified
+        name: name
+
+  # Turns away Google accounts that aren't on the list (see api/presignup.mjs).
+  PreSignUpFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: prca-calendar-presignup
+      Description: Lets a Google sign-in create an account only if that email is on the calendar list.
+      CodeUri: api/
+      Handler: presignup.handler
+      Runtime: nodejs22.x
+      Architectures: [arm64]
+      MemorySize: 128
+      Timeout: 5
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: cognito-idp:ListUsers
+              # Pool ARN by pattern: naming the pool here would make a loop (the pool points to this function).
+              Resource: !Sub "arn:aws:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*"
+
+  PreSignUpPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref PreSignUpFunction
+      Principal: cognito-idp.amazonaws.com
+      SourceArn: !GetAtt UserPool.Arn
+
+  PreSignUpLogs:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: /aws/lambda/prca-calendar-presignup
+      RetentionInDays: 30
+      Tags:
+        - Key: Project
+          Value: prca-calendar
+        - Key: Environment
+          Value: production
+        - Key: Owner
+          Value: PRCA-IT
+        - Key: ManagedBy
+          Value: CloudFormation
+
   # The calendar page's "app" in Cognito. Public client (no secret) using the
   # authorization-code flow with PKCE, the recommended flow for browser apps.
   UserPoolClient:
     Type: AWS::Cognito::UserPoolClient
+    DependsOn: GoogleIdentityProvider
     Properties:
       ClientName: prca-calendar-web
       UserPoolId: !Ref UserPool
@@ -278,7 +354,8 @@ Resources:
       AllowedOAuthFlowsUserPoolClient: true
       AllowedOAuthFlows: [code]
       AllowedOAuthScopes: [openid, email, profile]
-      SupportedIdentityProviders: [COGNITO]
+      # Google only: no passwords on this site.
+      SupportedIdentityProviders: [Google]
       CallbackURLs:
         - !Sub "https://${Distribution.DomainName}/"
       LogoutURLs:
@@ -370,10 +447,11 @@ Resources:
       Environment:
         Variables:
           DATA_BUCKET: !Ref DataBucket
+          USER_POOL_ID: !Ref UserPool
           # Which group may save which calendars. "*" = all. "kind:master" = master calendars.
           # "name:upper" = any calendar whose name contains "upper" (not case-sensitive).
           EDIT_RULES: '{"admins":["*"],"master-editors":["kind:master","name:upper"],"south-editors":["name:south"],"grammar-editors":["name:grammar"]}'
-      # Least privilege: this function can touch the data bucket and nothing else.
+      # Least privilege: the data bucket, plus read-only lookups in this user pool.
       Policies:
         - Statement:
             - Effect: Allow
@@ -382,6 +460,10 @@ Resources:
             - Effect: Allow
               Action: s3:ListBucket
               Resource: !GetAtt DataBucket.Arn
+            # Google sign-ins: look up the person you added and their groups.
+            - Effect: Allow
+              Action: [cognito-idp:ListUsers, cognito-idp:AdminListGroupsForUser]
+              Resource: !GetAtt UserPool.Arn
       Events:
         Me:
           Type: HttpApi
@@ -520,3 +602,6 @@ Outputs:
     Value: !Ref UserPoolClient
   CognitoDomain:
     Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com"
+  GoogleRedirectUri:
+    Description: Put this in the Google OAuth client's "Authorized redirect URIs".
+    Value: !Sub "https://${CognitoDomainPrefix}.auth.${AWS::Region}.amazoncognito.com/oauth2/idpresponse"

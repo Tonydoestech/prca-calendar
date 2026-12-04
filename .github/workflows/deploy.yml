@@ -79,7 +79,7 @@ jobs:
       - name: Update the API code
         run: |
           cd api
-          zip -q ../function.zip index.mjs package.json
+          zip -q ../function.zip index.mjs users.mjs package.json
           cd ..
           aws lambda update-function-code --function-name "$FUNCTION" --zip-file fileb://function.zip > /dev/null
           aws lambda wait function-updated --function-name "$FUNCTION"

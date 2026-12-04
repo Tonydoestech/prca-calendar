@@ -3,6 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { makeHandler, canEdit, readGroups, parseRules } from "../index.mjs";
+import { makePreSignUp, NOT_LISTED } from "../presignup.mjs";
 
 const RULES = '{"admins":["*"],"master-editors":["kind:master","name:upper"],"south-editors":["name:south"],"grammar-editors":["name:grammar"]}';
 
@@ -86,7 +87,7 @@ test("GET /api/me returns email, groups and rules", async () => {
 
 test("GET /api/calendars returns every calendar with its version tag", async () => {
   const { handler } = setup();
-  const cals = json(await handler(ev("GET /api/calendars"))).calendars;
+  const cals = json(await handler(ev("GET /api/calendars", { groups: ["south-editors"] }))).calendars;
   assert.equal(cals.length, 3);
   assert.ok(cals.every((c) => c._etag));
 });
@@ -141,5 +142,73 @@ test("delete follows the same rules", async () => {
 
 test("unknown routes are 404", async () => {
   const { handler } = setup();
-  assert.equal((await handler(ev("GET /api/nope"))).statusCode, 404);
+  assert.equal((await handler(ev("GET /api/nope", { groups: ["admins"] }))).statusCode, 404);
+});
+
+// ---------- Google sign-in ----------
+// A fake Cognito with the users you added (and one Google-created user, which never counts).
+function fakeCognito() {
+  const users = [
+    { Username: "u-kathy", Enabled: true, UserStatus: "CONFIRMED", email: "kathy@prcak12.org", groups: ["admins"] },
+    { Username: "u-sam", Enabled: false, UserStatus: "CONFIRMED", email: "sam@prcak12.org", groups: ["admins"] },
+    { Username: "google_123", Enabled: true, UserStatus: "EXTERNAL_PROVIDER", email: "pat@prcak12.org", groups: [] },
+  ];
+  const calls = [];
+  return {
+    calls,
+    async send(cmd) {
+      calls.push(cmd.constructor.name);
+      if (cmd.constructor.name === "ListUsersCommand") {
+        const email = /email = "(.*)"/.exec(cmd.input.Filter)[1];
+        return { Users: users.filter((u) => u.email === email) };
+      }
+      if (cmd.constructor.name === "AdminListGroupsForUserCommand") {
+        return { Groups: users.find((u) => u.Username === cmd.input.Username).groups.map((GroupName) => ({ GroupName })) };
+      }
+      throw new Error("unexpected " + cmd.constructor.name);
+    },
+  };
+}
+const googleSetup = () => {
+  const s3 = fakeS3({ "south-campus-2027-2028.json": south });
+  const cognito = fakeCognito();
+  return { cognito, handler: makeHandler({ s3, cognito, bucket: "b", rulesText: RULES, userPoolId: "pool" }) };
+};
+
+test("a Google sign-in gets the groups of the person you added with that email", async () => {
+  const { handler, cognito } = googleSetup();
+  const me = json(await handler(ev("GET /api/me", { email: "Kathy@prcak12.org".toLowerCase() })));
+  assert.deepEqual(me.groups, ["admins"]);
+  await handler(ev("GET /api/calendars", { email: "kathy@prcak12.org" }));
+  assert.equal(cognito.calls.length, 2, "second request uses the cached groups");
+});
+
+test("Google sign-ins that aren't on the list, or are disabled, are refused everywhere", async () => {
+  const { handler } = googleSetup();
+  for (const email of ["pat@prcak12.org", "sam@prcak12.org", "nobody@gmail.com"]) {
+    assert.equal((await handler(ev("GET /api/calendars", { email }))).statusCode, 403, email);
+    assert.equal((await handler(ev("GET /api/me", { email }))).statusCode, 403, email);
+  }
+});
+
+test("an email with quotes can't change the Cognito lookup", async () => {
+  const { handler, cognito } = googleSetup();
+  const res = await handler(ev("GET /api/me", { email: 'x" or email ^= "' }));
+  assert.equal(res.statusCode, 403);
+  assert.equal(cognito.calls.length, 0);
+});
+
+test("pre sign-up lets listed Google accounts through and turns others away", async () => {
+  const preSignUp = makePreSignUp({ cognito: fakeCognito() });
+  const google = (email, verified = "true") => ({
+    triggerSource: "PreSignUp_ExternalProvider", userPoolId: "pool",
+    request: { userAttributes: { email, email_verified: verified } }, response: {},
+  });
+  const ok = google("kathy@prcak12.org");
+  assert.equal(await preSignUp(ok), ok);
+  await assert.rejects(preSignUp(google("pat@prcak12.org")), { message: NOT_LISTED });
+  await assert.rejects(preSignUp(google("sam@prcak12.org")), { message: NOT_LISTED });
+  await assert.rejects(preSignUp(google("kathy@prcak12.org", "false")), { message: NOT_LISTED });
+  const admin = { triggerSource: "PreSignUp_AdminCreateUser", request: { userAttributes: {} } };
+  assert.equal(await preSignUp(admin), admin);
 });

@@ -7,11 +7,16 @@
 //   DELETE /api/calendars/{id}   delete one calendar (same check)
 //
 // Each calendar is one JSON file in the data bucket: <id>.json
+//
+// Only people on the list can use any route: the token must carry a group, or
+// (for Google sign-in) the email must belong to a user you added. See users.mjs.
 
 import {
   S3Client, ListObjectsV2Command, GetObjectCommand, PutObjectCommand,
   DeleteObjectCommand, HeadObjectCommand,
 } from "@aws-sdk/client-s3";
+import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
+import { listedGroups } from "./users.mjs";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const MAX_BODY_BYTES = 256 * 1024;
@@ -91,8 +96,27 @@ function checkCalendar(cal, id) {
 
 // ---------- the handler ----------
 
-export function makeHandler({ s3 = new S3Client({}), bucket = process.env.DATA_BUCKET, rulesText = process.env.EDIT_RULES } = {}) {
+export function makeHandler({
+  s3 = new S3Client({}),
+  cognito = new CognitoIdentityProviderClient({}),
+  bucket = process.env.DATA_BUCKET,
+  rulesText = process.env.EDIT_RULES,
+  userPoolId = process.env.USER_POOL_ID,
+} = {}) {
   const rules = parseRules(rulesText);
+
+  // Google sign-ins carry no groups, so look up the person you added (cached
+  // for a minute so a burst of saves doesn't call Cognito every time).
+  const groupCache = new Map();
+  async function groupsFor(claims, email) {
+    const fromToken = readGroups(claims);
+    if (fromToken.length || !userPoolId || String(claims.email_verified) === "false") return fromToken;
+    const hit = groupCache.get(email);
+    if (hit && hit.until > Date.now()) return hit.groups;
+    const groups = await listedGroups(cognito, userPoolId, email);
+    groupCache.set(email, { groups, until: Date.now() + 60_000 });
+    return groups;
+  }
   const keyFor = (id) => `${id}.json`;
 
   async function getCalendar(id) {
@@ -134,11 +158,12 @@ export function makeHandler({ s3 = new S3Client({}), bucket = process.env.DATA_B
   return async function handler(event) {
     const claims = event.requestContext?.authorizer?.jwt?.claims || {};
     const email = claims.email || claims["cognito:username"] || "unknown";
-    const groups = readGroups(claims);
     const route = event.routeKey || "";
     const id = event.pathParameters?.id;
 
     try {
+      const groups = await groupsFor(claims, email);
+      if (!groups.length) throw new HttpError(403, "This account isn't on the PRCA Calendar list. Ask Antonio to add you.");
       if (route === "GET /api/me") return reply(200, { email, groups, rules });
 
       if (route === "GET /api/calendars") return reply(200, { calendars: await listCalendars() });
