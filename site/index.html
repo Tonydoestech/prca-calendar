@@ -67,7 +67,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 
 /* ---------- printable sheet ---------- */
 .sheet{width:1056px;height:816px;background:var(--paper);color:var(--ink-2);padding:26px 30px 18px;
-  display:grid;grid-template-rows:88px 1fr 12px;transform-origin:0 0;font-family:var(--f-serif)}
+  display:grid;grid-template-rows:88px 1fr 14px;transform-origin:0 0;font-family:var(--f-serif)}
 .sh-head{display:grid;grid-template-columns:230px 1fr 250px;gap:12px;align-items:start}
 .legend{display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--ink)}
 .legend div{display:flex;align-items:center;gap:8px}
@@ -81,7 +81,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .mini{align-self:start}
 .mini .bar{background:var(--ink);color:#fff;font-family:var(--f-head);font-weight:700;font-size:13.5px;text-align:center;height:20px;line-height:20px}
 .mini table{border-collapse:collapse;width:100%;table-layout:fixed;font-variant-numeric:tabular-nums}
-.mini th,.mini td{border:1px solid var(--grid);font-family:var(--f-serif);text-align:center;height:15.5px;padding:0;font-size:10.5px;color:var(--ink-2)}
+.mini th,.mini td{border:1px solid var(--grid);font-family:var(--f-serif);text-align:center;height:15px;padding:0;font-size:10.5px;color:var(--ink-2)}
 .mini th{font-size:9.5px;font-weight:700;color:var(--ink);background:var(--gold)}
 .mini td[data-date]{cursor:pointer}
 .mini td[data-date]:hover,.mini td.sel{outline:2.5px solid var(--gold);outline-offset:-2px}
@@ -91,7 +91,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .ev h3{margin:0 0 3px;font-family:var(--f-head);font-weight:700;color:var(--ink);font-size:calc(var(--fs) + 1.5px)}
 .ev .row{display:grid;grid-template-columns:44px 1fr;column-gap:4px}
 .ev .row .dt{font-variant-numeric:tabular-nums}
-.sh-foot{font-size:9.5px;text-align:right}
+.sh-foot{font-size:9.5px;text-align:right;align-self:end;line-height:1}
 
 /* ---------- editor ---------- */
 .rail{display:flex;flex-direction:column;min-width:0;background:var(--panel);border:1px solid var(--line);border-radius:12px}
@@ -456,6 +456,10 @@ function compute(E){
     for(let d=D(e.start),t=D(evEnd(e));d<=t;d=add(d,1)){const k=iso(d);
       if(e.type!=="note"){(shade[k]??={})[e.type]??={};shade[k][e.type][e.who]=true;}
       if(e.type==="noschool"){if(e.who!=="MS")noSchool.HS.add(k);if(e.who!=="HS")noSchool.MS.add(k);}}}
+  // A weekend with No School on the Friday before and the Monday after is part of the break: shade it too.
+  const allOff=k=>noSchool.HS.has(k)&&noSchool.MS.has(k);
+  for(const k of [...noSchool.HS]){const d=D(k);if(d.getUTCDay()!==5||!allOff(k)||!allOff(iso(add(d,3))))continue;
+    for(const n of [1,2]){const w=iso(add(d,n));if(!shade[w]?.noschool)((shade[w]??={}).noschool??={}).all=true;}}
   const first=validISO(s.firstDay)?s.firstDay:"0000-00-00",last=validISO(s.lastDay)?s.lastDay:"9999-99-99";
   const isSchool=(k,dv)=>{const w=D(k).getUTCDay();return w>0&&w<6&&k>=first&&k<=last&&!noSchool[dv].has(k);};
   const count=(a,b,dv)=>{let n=0;if(!validISO(a)||!validISO(b))return 0;for(let d=D(a);d<=D(b);d=add(d,1))if(isSchool(iso(d),dv))n++;return n;};
@@ -767,23 +771,49 @@ function setStatus(s,text){const el=document.getElementById("status"),btn=docume
   document.getElementById("status-text").textContent=text||{saved:"All changes saved",dirty:"Unsaved changes",saving:"Saving…",error:"Couldn't save"}[s];
   btn.disabled=s!=="dirty"&&s!=="error";
   const n=Object.keys(cals).filter(isDirty).length+deleted.size;document.getElementById("btn-discard").hidden=!n;if(!n)document.getElementById("discard-pop").hidden=true;}
+let saving=false;
 async function save(){
-  const ids=dirtyIds(),dels=[...deleted],problems=[];let done=0;
-  setStatus("saving");
-  for(const id of ids){const c=cals[id];
-    if(!canEditCal(c)){problems.push(`You can't save ${c.name}.`);continue;}
-    try{const r=await api("PUT","/api/calendars/"+encodeURIComponent(id),c,etags[id]?{"if-match":etags[id]}:{});
-      etags[id]=r.etag;saved[id]=JSON.stringify(c);done++;}
-    catch(err){if(err.status===401)return setStatus("dirty");problems.push(err.message);}}
-  for(const id of dels){
-    try{await api("DELETE","/api/calendars/"+encodeURIComponent(id),null,etags[id]?{"if-match":etags[id]}:{});deleted.delete(id);delete saved[id];delete etags[id];done++;}
-    catch(err){if(err.status===401)return setStatus("dirty");if(err.status===404){deleted.delete(id);delete saved[id];}else problems.push(err.message);}}
+  if(saving)return;saving=true;
+  const ids=dirtyIds(),dels=[...deleted],problems=[];let signedOut=false;
+  const btn=document.getElementById("btn-save");setStatus("saving");btn.textContent="Saving…";
+  // Send every calendar at once (they're separate files), not one after another.
+  await Promise.all([
+    ...ids.map(async id=>{const c=cals[id];
+      if(!canEditCal(c)){problems.push(`You can't save ${c.name}.`);return;}
+      const body=JSON.stringify(c);
+      try{const r=await api("PUT","/api/calendars/"+encodeURIComponent(id),c,etags[id]?{"if-match":etags[id]}:{});
+        etags[id]=r.etag;saved[id]=body;}
+      catch(err){if(err.status===401)signedOut=true;else problems.push(err.message);}}),
+    ...dels.map(async id=>{
+      try{await api("DELETE","/api/calendars/"+encodeURIComponent(id),null,etags[id]?{"if-match":etags[id]}:{});deleted.delete(id);delete saved[id];delete etags[id];}
+      catch(err){if(err.status===401)signedOut=true;else if(err.status===404){deleted.delete(id);delete saved[id];}else problems.push(err.message);}})]);
+  saving=false;btn.textContent="Save";lastLoad=Date.now();
   BASE=String(Object.values(saved).join("").length)+":"+Object.keys(saved).sort().join(",");
   const left=dirtyIds().length+deleted.size;
   try{left?localStorage.setItem(DRAFT_KEY,JSON.stringify({base:baseSig(),cals,deleted:[...deleted]})):localStorage.removeItem(DRAFT_KEY);}catch(_){}
   renderCals();
+  if(signedOut){setStatus("dirty");return;}
   if(problems.length){setStatus("error",left?`${left} calendar${left>1?"s":""} not saved`:"");toast(problems[0]+(problems.length>1?` (and ${problems.length-1} more)`:""));}
-  else{setStatus("saved");toast("Saved.");}}
+  else{setStatus(left?"dirty":"saved");toast("Saved. Everyone sees this the next time they open the page.");}}
+
+/* Pick up other people's saves when you come back to this tab. Calendars you've
+   changed but not saved are left alone (saving them still checks for conflicts). */
+let lastLoad=Date.now();
+async function refreshFromServer(){
+  if(saving||Date.now()-lastLoad<15000||!(await idToken()))return;
+  lastLoad=Date.now();let list;
+  try{list=(await api("GET","/api/calendars")).calendars||[];}catch(_){return;}
+  let n=0;const seen=new Set();
+  for(const c of list){seen.add(c.id);if(etags[c.id]===c._etag||isDirty(c.id)||deleted.has(c.id))continue;
+    try{const x=normCal(c);cals[x.id]=x;saved[x.id]=JSON.stringify(x);etags[x.id]=c._etag;n++;}catch(_){}}
+  for(const id of Object.keys(saved))if(!seen.has(id)&&!isDirty(id)){delete cals[id];delete saved[id];delete etags[id];n++;}
+  if(!n)return;
+  BASE=String(Object.values(saved).join("").length)+":"+Object.keys(saved).sort().join(",");
+  if(!cals[cur]){cur=Object.keys(cals)[0];open(cur);}
+  else{renderCals();renderSheet();if(!openId)renderEvents();applyAccess();}
+  toast("Loaded the latest saved changes.");}
+addEventListener("focus",refreshFromServer);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshFromServer();});
 document.getElementById("btn-save").addEventListener("click",save);
 addEventListener("keydown",ev=>{if((ev.ctrlKey||ev.metaKey)&&ev.key.toLowerCase()==="s"){ev.preventDefault();if(dirtyIds().length||deleted.size)save();}});
 

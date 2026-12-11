@@ -196,12 +196,13 @@ export function makeHandler({
 
         delete calendar._etag;
         const stored = { ...calendar, updatedBy: email, updatedAt: new Date().toISOString() };
-        await s3.send(new PutObjectCommand({
+        const put = await s3.send(new PutObjectCommand({
           Bucket: bucket, Key: keyFor(id), Body: JSON.stringify(stored, null, 1),
           ContentType: "application/json",
         }));
         console.log(JSON.stringify({ action: existing ? "update" : "create", id, by: email }));
-        return reply(200, { saved: id, etag: await currentEtag(id) });
+        // S3 hands back the new version's ETag, so no extra request is needed to look it up.
+        return reply(200, { saved: id, etag: put.ETag || (await currentEtag(id)) });
       }
 
       return reply(404, { message: "Not found." });
