@@ -30,7 +30,7 @@ function fakeS3(initial = {}) {
         }
         case "PutObjectCommand":
           files.set(Key, { body: cmd.input.Body, etag: `"v${++n}"` });
-          return {};
+          return { ETag: files.get(Key).etag };
         case "DeleteObjectCommand":
           files.delete(Key);
           return {};
