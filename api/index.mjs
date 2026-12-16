@@ -16,7 +16,7 @@ import {
   DeleteObjectCommand, HeadObjectCommand,
 } from "@aws-sdk/client-s3";
 import { CognitoIdentityProviderClient } from "@aws-sdk/client-cognito-identity-provider";
-import { listedGroups } from "./users.mjs";
+import { listedGroups, isSchoolEmail } from "./users.mjs";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,79}$/;
 const MAX_BODY_BYTES = 256 * 1024;
@@ -115,7 +115,9 @@ export function makeHandler({
     if (fromToken.length || !userPoolId || String(claims.email_verified) === "false") return fromToken;
     const hit = groupCache.get(email);
     if (hit && hit.until > Date.now()) return hit.groups;
-    const groups = await listedGroups(cognito, userPoolId, email);
+    let groups = await listedGroups(cognito, userPoolId, email);
+    // Not added by name, but a school Google account: same rights as admins (edit everything).
+    if (!groups.length && isSchoolEmail(email)) groups = ["admins"];
     groupCache.set(email, { groups, until: Date.now() + 60_000 });
     return groups;
   }

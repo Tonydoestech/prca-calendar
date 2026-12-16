@@ -183,9 +183,13 @@ test("a Google sign-in gets the groups of the person you added with that email",
   assert.equal(cognito.calls.length, 2, "second request uses the cached groups");
 });
 
-test("Google sign-ins that aren't on the list, or are disabled, are refused everywhere", async () => {
+test("any school Google account can edit; outside accounts are refused everywhere", async () => {
   const { handler } = googleSetup();
-  for (const email of ["pat@prcak12.org", "sam@prcak12.org", "nobody@gmail.com"]) {
+  const me = json(await handler(ev("GET /api/me", { email: "pat@prcak12.org" })));
+  assert.deepEqual(me.groups, ["admins"]);
+  const put = await handler(ev("PUT /api/calendars/{id}", { id: "south-campus-2027-2028", email: "pat@prcak12.org", body: south }));
+  assert.notEqual(put.statusCode, 403, "school account can save");
+  for (const email of ["nobody@gmail.com", "x@prcak12.org.evil.com", "x@notprcak12.org"]) {
     assert.equal((await handler(ev("GET /api/calendars", { email }))).statusCode, 403, email);
     assert.equal((await handler(ev("GET /api/me", { email }))).statusCode, 403, email);
   }
@@ -206,9 +210,11 @@ test("pre sign-up lets listed Google accounts through and turns others away", as
   });
   const ok = google("kathy@prcak12.org");
   assert.equal(await preSignUp(ok), ok);
-  await assert.rejects(preSignUp(google("pat@prcak12.org")), { message: NOT_LISTED });
-  await assert.rejects(preSignUp(google("sam@prcak12.org")), { message: NOT_LISTED });
-  await assert.rejects(preSignUp(google("kathy@prcak12.org", "false")), { message: NOT_LISTED });
+  const school = google("pat@prcak12.org");
+  assert.equal(await preSignUp(school), school, "any school account");
+  await assert.rejects(preSignUp(google("nobody@gmail.com")), { message: NOT_LISTED });
+  await assert.rejects(preSignUp(google("x@prcak12.org.evil.com")), { message: NOT_LISTED });
+  await assert.rejects(preSignUp(google("pat@prcak12.org", "false")), { message: NOT_LISTED });
   const admin = { triggerSource: "PreSignUp_AdminCreateUser", request: { userAttributes: {} } };
   assert.equal(await preSignUp(admin), admin);
 });
@@ -217,6 +223,6 @@ test("Google sign-ins in Cognito's automatic _Google group still get their real 
   const { handler } = googleSetup();
   const me = json(await handler(ev("GET /api/me", { email: "kathy@prcak12.org", groups: ["us-west-2_qkSAXNmDV_Google"] })));
   assert.deepEqual(me.groups, ["admins"]);
-  const res = await handler(ev("GET /api/me", { email: "pat@prcak12.org", groups: ["us-west-2_qkSAXNmDV_Google"] }));
+  const res = await handler(ev("GET /api/me", { email: "nobody@gmail.com", groups: ["us-west-2_qkSAXNmDV_Google"] }));
   assert.equal(res.statusCode, 403, "the automatic group alone gives no access");
 });

@@ -38,11 +38,12 @@ Editor's browser ──► CloudFront ──► S3 site bucket (page files, priv
 | `south-editors` | Calendars named "South…" | `name:south` |
 | `grammar-editors` | Calendars named "Grammar…" | `name:grammar` |
 
-**The list:** only people you add as Cognito users (with a group) can get in. They sign in
-with **Sign in with Google** (the only way in; no passwords) using that same school email; a pre sign-up check turns away any
-other Google account, and the API refuses anyone whose listed user is missing or disabled.
+**Who can get in:** anyone who signs in with an **@prcak12.org** Google account can view and
+edit every calendar. Google only offers the sign-in to school accounts (Internal OAuth app), the
+pre sign-up check refuses any other email, and the API checks the domain again on every request.
+People you add by name (below) can be given a narrower group if ever needed.
 
-Everyone on the list can view and print every calendar. The page greys out editing on
+ The page greys out editing on
 calendars you can't save, and the Lambda refuses the save anyway if someone tries.
 To add a campus later, add a group in `template.yaml` and a matching rule in `EDIT_RULES`.
 
