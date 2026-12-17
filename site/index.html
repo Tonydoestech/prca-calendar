@@ -157,12 +157,18 @@ input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-rad
 .mgroup{margin-top:12px;border:2px solid var(--accent);border-radius:10px;overflow:hidden;background:#f3f5f9}
 .mgroup .mg-head{background:var(--accent);color:#fff;padding:9px 11px;display:flex;gap:10px;align-items:center;justify-content:space-between}
 .mgroup .mg-head b{display:block;font-size:15px;letter-spacing:.02em}
-.mgroup .mg-head small,.grouphead small{display:block;font-size:12px;font-weight:400;opacity:.85;text-transform:none;letter-spacing:0}
+.mgroup .mg-head small{display:block;font-size:12px;font-weight:400;opacity:.85;text-transform:none;letter-spacing:0}
 .mgroup .mg-head .btn{background:#fff;color:var(--accent);border-color:#fff;white-space:nowrap}
 .mgroup .sec{padding:9px}
 .mgroup .mrow{border:1px solid #c9d1df;border-left:4px solid var(--accent);background:#fff}
 .mgroup .sec>.mrow:nth-child(even){background:#fff}
-.grouphead.campus{margin-top:16px;padding:8px 11px;border-radius:10px;background:var(--gold);color:var(--accent);font-size:15px;text-transform:none;letter-spacing:.02em}
+.cgroup{margin-top:16px;border:2px solid var(--gold);border-radius:10px;overflow:hidden;background:#fdf8ec}
+.cgroup .cg-head{background:var(--gold);color:var(--accent);padding:9px 11px}
+.cgroup .cg-head b{display:block;font-size:15px;letter-spacing:.02em}
+.cgroup .cg-head small{display:block;font-size:12px;font-weight:400}
+.cgroup .sec{padding:9px 9px 0}
+.cgroup .erow{border-left:4px solid var(--gold)}
+.cgroup .cg-foot{padding:9px}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fdecea;border:1px solid #f2b8b3;border-radius:6px;padding:8px 10px;font-size:13px}
 .confirm div{display:flex;gap:6px}
 .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
@@ -585,9 +591,12 @@ function renderEvents(){
   let body="";
   if(mst.length)body+=`<section class="mgroup"><div class="mg-head"><span><b>From ${esc(masterOf(c).name)}</b><small>Shared with every campus. Change these on the master calendar.</small></span>
     <button type="button" class="btn sm" data-act="go-master">Open ${esc(masterOf(c).name)}</button></div><div class="sec">${mst.map(e=>mrowHTML(e,c.hidden.includes(e.id))).join("")}</div></section>`;
-  if(c.kind==="campus"&&activeMonth!=="other")body+=`<div class="grouphead campus"><b>${esc(c.name)} only</b><small>Events you add here appear on this calendar only.</small></div>`;
-  body+=`<div class="sec" style="margin-top:8px">${own.length?own.map(e=>e.id===openId?rowHTML(e):evMiniHTML(e)).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
-  box.innerHTML=head+body+(activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}" style="margin-top:10px">+ Add ${c.kind==="campus"?"campus ":""}event</button>`);
+  const list=`<div class="sec">${own.length?own.map(e=>e.id===openId?rowHTML(e):evMiniHTML(e)).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
+  const addBtn=activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}">+ Add ${c.kind==="campus"?"campus ":""}event</button>`;
+  // Campus calendars: their own events sit in a gold box, matching the navy master box above.
+  if(c.kind==="campus"&&activeMonth!=="other")body+=`<section class="cgroup"><div class="cg-head"><b>${esc(c.name)} only</b><small>Events you add here appear on this calendar only.</small></div>${list}<div class="cg-foot">${addBtn}</div></section>`;
+  else body+=`<div style="margin-top:8px">${list}</div>${addBtn?`<div style="margin-top:10px">${addBtn}</div>`:""}`;
+  box.innerHTML=head+body;
   if(lastC)monthCounts(lastC);
   if(flashId){hlId=flashId;const el=box.querySelector(`[data-id="${flashId}"] .lbl`);if(el){el.focus();el.scrollIntoView({block:"nearest"});}flashId="";}
   applyHL();
