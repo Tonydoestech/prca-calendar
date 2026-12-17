@@ -154,6 +154,21 @@ input[type=color]{width:40px;height:32px;border:1px solid var(--line);border-rad
 .mrow .t small{display:block;color:var(--master);font-size:11px}
 .empty{color:var(--muted);font-size:13px;padding:4px 0}
 .grouphead{margin:12px 0 0;font-size:12.5px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
+.mgroup{margin-top:12px;border:2px solid var(--accent);border-radius:10px;overflow:hidden;background:#f3f5f9}
+.mgroup .mg-head{background:var(--accent);color:#fff;padding:9px 11px;display:flex;gap:10px;align-items:center;justify-content:space-between}
+.mgroup .mg-head b{display:block;font-size:15px;letter-spacing:.02em}
+.mgroup .mg-head small{display:block;font-size:12px;font-weight:400;opacity:.85;text-transform:none;letter-spacing:0}
+.mgroup .mg-head .btn{background:#fff;color:var(--accent);border-color:#fff;white-space:nowrap}
+.mgroup .sec{padding:9px}
+.mgroup .mrow{border:1px solid #c9d1df;border-left:4px solid var(--accent);background:#fff}
+.mgroup .sec>.mrow:nth-child(even){background:#fff}
+.cgroup{margin-top:16px;border:2px solid var(--gold);border-radius:10px;overflow:hidden;background:#fdf8ec}
+.cgroup .cg-head{background:var(--gold);color:var(--accent);padding:9px 11px}
+.cgroup .cg-head b{display:block;font-size:15px;letter-spacing:.02em}
+.cgroup .cg-head small{display:block;font-size:12px;font-weight:400}
+.cgroup .sec{padding:9px 9px 0}
+.cgroup .erow{border-left:4px solid var(--gold)}
+.cgroup .cg-foot{padding:9px}
 .confirm{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fdecea;border:1px solid #f2b8b3;border-radius:6px;padding:8px 10px;font-size:13px}
 .confirm div{display:flex;gap:6px}
 .btn.danger-solid{background:var(--danger);border-color:var(--danger);color:#fff}
@@ -454,12 +469,9 @@ function compute(E){
   const {s,events}=E,shade={},noSchool={HS:new Set(),MS:new Set()};
   for(const {e} of events){if(!validISO(e.start))continue;
     for(let d=D(e.start),t=D(evEnd(e));d<=t;d=add(d,1)){const k=iso(d);
+      if(d.getUTCDay()===0||d.getUTCDay()===6)continue; // weekends are never colored, even inside a range
       if(e.type!=="note"){(shade[k]??={})[e.type]??={};shade[k][e.type][e.who]=true;}
       if(e.type==="noschool"){if(e.who!=="MS")noSchool.HS.add(k);if(e.who!=="HS")noSchool.MS.add(k);}}}
-  // A weekend with No School on the Friday before and the Monday after is part of the break: shade it too.
-  const allOff=k=>noSchool.HS.has(k)&&noSchool.MS.has(k);
-  for(const k of [...noSchool.HS]){const d=D(k);if(d.getUTCDay()!==5||!allOff(k)||!allOff(iso(add(d,3))))continue;
-    for(const n of [1,2]){const w=iso(add(d,n));if(!shade[w]?.noschool)((shade[w]??={}).noschool??={}).all=true;}}
   const first=validISO(s.firstDay)?s.firstDay:"0000-00-00",last=validISO(s.lastDay)?s.lastDay:"9999-99-99";
   const isSchool=(k,dv)=>{const w=D(k).getUTCDay();return w>0&&w<6&&k>=first&&k<=last&&!noSchool[dv].has(k);};
   const count=(a,b,dv)=>{let n=0;if(!validISO(a)||!validISO(b))return 0;for(let d=D(a);d<=D(b);d=add(d,1))if(isSchool(iso(d),dv))n++;return n;};
@@ -577,10 +589,14 @@ function renderEvents(){
     else{pinOrder=own.map(e=>e.id);if(newLast){pinOrder=[...pinOrder.filter(x=>x!==openId),openId];own.sort((x,y)=>pinOrder.indexOf(x.id)-pinOrder.indexOf(y.id));}}
     newLast=false;}
   let body="";
-  if(mst.length)body+=`<div class="grouphead">From ${esc(masterOf(c).name)}</div><div class="sec">${mst.map(e=>mrowHTML(e,c.hidden.includes(e.id))).join("")}</div>`;
-  if(c.kind==="campus"&&activeMonth!=="other")body+=`<div class="grouphead">${esc(c.name)} only</div>`;
-  body+=`<div class="sec" style="margin-top:8px">${own.length?own.map(e=>e.id===openId?rowHTML(e):evMiniHTML(e)).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
-  box.innerHTML=head+body+(activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}" style="margin-top:10px">+ Add ${c.kind==="campus"?"campus ":""}event</button>`);
+  if(mst.length)body+=`<section class="mgroup"><div class="mg-head"><span><b>From ${esc(masterOf(c).name)}</b><small>Shared with every campus. Change these on the master calendar.</small></span>
+    <button type="button" class="btn sm" data-act="go-master">Open ${esc(masterOf(c).name)}</button></div><div class="sec">${mst.map(e=>mrowHTML(e,c.hidden.includes(e.id))).join("")}</div></section>`;
+  const list=`<div class="sec">${own.length?own.map(e=>e.id===openId?rowHTML(e):evMiniHTML(e)).join(""):`<div class="empty">${activeMonth==="other"?"Nothing here.":c.kind==="campus"?"No campus events this month.":"No events this month yet."}</div>`}</div>`;
+  const addBtn=activeMonth==="other"?"":`<button class="btn primary sm" type="button" data-act="add" data-date="${addDate}">+ Add ${c.kind==="campus"?"campus ":""}event</button>`;
+  // Campus calendars: their own events sit in a gold box, matching the navy master box above.
+  if(c.kind==="campus"&&activeMonth!=="other")body+=`<section class="cgroup"><div class="cg-head"><b>${esc(c.name)} only</b><small>Events you add here appear on this calendar only.</small></div>${list}<div class="cg-foot">${addBtn}</div></section>`;
+  else body+=`<div style="margin-top:8px">${list}</div>${addBtn?`<div style="margin-top:10px">${addBtn}</div>`:""}`;
+  box.innerHTML=head+body;
   if(lastC)monthCounts(lastC);
   if(flashId){hlId=flashId;const el=box.querySelector(`[data-id="${flashId}"] .lbl`);if(el){el.focus();el.scrollIntoView({block:"nearest"});}flashId="";}
   applyHL();
@@ -612,10 +628,12 @@ function doneEvent(){const id=closeEvent(),e=cal().events.find(x=>x.id===id);
   const r=id&&document.querySelector(`#month-editor [data-id="${id}"]`);if(r){r.focus({preventScroll:true});r.scrollIntoView({block:"nearest"});}}
 document.getElementById("month-tabs").addEventListener("click",ev=>{const b=ev.target.closest("button");if(!b)return;closeEvent();activeMonth=b.dataset.i==="other"?"other":+b.dataset.i;renderEvents();renderSheet();});
 const me=document.getElementById("month-editor");
+function goMaster(){const id=cal().masterId,m=activeMonth;if(!cals[id])return;open(id);activeMonth=m;renderEvents();window.scrollTo({top:0});}
 me.addEventListener("click",ev=>{const b=ev.target.closest("[data-act]");
   if(!b){const m=ev.target.closest(".erow.mini");if(m)openEvent(m.dataset.id);return;}
   if(b.dataset.act==="add")addEvent(b.dataset.date);
   if(b.dataset.act==="done"){doneEvent();return;}
+  if(b.dataset.act==="go-master"){goMaster();return;}
   const row=b.closest(".erow");
   if(b.dataset.act==="del"){me.querySelectorAll(".confirm").forEach(n=>n.remove());const e=cal().events.find(x=>x.id===row.dataset.id);
     const box=document.createElement("div");box.className="confirm";box.setAttribute("role","alertdialog");
