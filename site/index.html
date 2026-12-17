@@ -456,10 +456,6 @@ function compute(E){
     for(let d=D(e.start),t=D(evEnd(e));d<=t;d=add(d,1)){const k=iso(d);
       if(e.type!=="note"){(shade[k]??={})[e.type]??={};shade[k][e.type][e.who]=true;}
       if(e.type==="noschool"){if(e.who!=="MS")noSchool.HS.add(k);if(e.who!=="HS")noSchool.MS.add(k);}}}
-  // A weekend with No School on the Friday before and the Monday after is part of the break: shade it too.
-  const allOff=k=>noSchool.HS.has(k)&&noSchool.MS.has(k);
-  for(const k of [...noSchool.HS]){const d=D(k);if(d.getUTCDay()!==5||!allOff(k)||!allOff(iso(add(d,3))))continue;
-    for(const n of [1,2]){const w=iso(add(d,n));if(!shade[w]?.noschool)((shade[w]??={}).noschool??={}).all=true;}}
   const first=validISO(s.firstDay)?s.firstDay:"0000-00-00",last=validISO(s.lastDay)?s.lastDay:"9999-99-99";
   const isSchool=(k,dv)=>{const w=D(k).getUTCDay();return w>0&&w<6&&k>=first&&k<=last&&!noSchool[dv].has(k);};
   const count=(a,b,dv)=>{let n=0;if(!validISO(a)||!validISO(b))return 0;for(let d=D(a);d<=D(b);d=add(d,1))if(isSchool(iso(d),dv))n++;return n;};
